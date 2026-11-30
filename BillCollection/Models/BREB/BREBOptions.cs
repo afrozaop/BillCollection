@@ -17,6 +17,12 @@ namespace BillCollection.Models.BREB
         public string? AgentId { get; set; }
 
         /// <summary>
+        /// Where the password changed from the "BREB API Password" screen is kept (encrypted).
+        /// Empty = App_Data/breb-credentials.json below the application folder.
+        /// </summary>
+        public string? CredentialStorePath { get; set; }
+
+        /// <summary>
         /// true  = Pay Bill submits AND acknowledges in one click (the old BKB project; the manual says
         ///         "collect the Amount from the customer and click Pay Bill").
         /// false = Pay Bill only submits (status "Waiting for Acknowledgment"); the teller presses

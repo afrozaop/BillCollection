@@ -22,5 +22,13 @@
     <Compile Include="..\BillCollection\Services\BREBJson.cs" />
     <Compile Include="..\BillCollection\Interfaces\IBREBApiClient.cs" />
     <Compile Include="..\BillCollection\Interfaces\IBREBTokenProvider.cs" />
+    <Compile Include="..\BillCollection\Services\BREBCredentialStore.cs" />
+    <Compile Include="..\BillCollection\Services\BREBPasswordService.cs" />
+    <Compile Include="..\BillCollection\Interfaces\IBREBCredentialStore.cs" />
+    <Compile Include="..\BillCollection\Interfaces\IBREBPasswordService.cs" />
+    <Compile Include="..\BillCollection\Models\BREB\BREBPasswordModels.cs" />
+    <Compile Include="..\BillCollection\Services\BREBDiagnosticsService.cs" />
+    <Compile Include="..\BillCollection\Interfaces\IBREBDiagnosticsService.cs" />
+    <Compile Include="..\BillCollection\Models\BREB\BREBDiagnosticsModels.cs" />
   </ItemGroup>
 </Project>

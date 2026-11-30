@@ -22,6 +22,9 @@ namespace BillCollection.ViewModels
         public string ProviderCode { get; set; } = string.Empty;
         public string ProviderName { get; set; } = string.Empty;
 
+        /// <summary>"BREB", "KGDCL" or empty: what the application can do for this provider (the database code may be KGDCL or KARNAPHULI).</summary>
+        public string Kind { get; set; } = string.Empty;
+
         /// <summary>false = no collection data is available for this provider (yet).</summary>
         public bool HasSummary { get; set; }
 

@@ -1,0 +1,363 @@
+@model BillCollection.ViewModels.KGDCL.KGDCLBillPageViewModel
+
+@{
+    ViewData["Title"] = "KGDCL Bill Collection";
+    var bill = Model.Bill;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="container mt-4">
+
+    <h2>KGDCL Gas Bill Collection</h2>
+    <hr />
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success">@TempData["Success"]</div>
+    }
+    @if (TempData["Warning"] != null)
+    {
+        <div class="alert alert-warning">@TempData["Warning"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger">@TempData["Error"]</div>
+    }
+
+    @if (Model.IsMockMode)
+    {
+        <div class="alert alert-warning">
+            <strong>TEST MODE</strong> - KGDCL's API is not connected, nothing is really paid.
+            Test customer: <code>2001NM-117895</code> / <code>01820421851</code>
+            (also <code>2001NM-100002</code> / <code>01711111112</code>, <code>2001NM-100003</code> / <code>01711111113</code>).
+        </div>
+    }
+
+    <div asp-validation-summary="All" class="text-danger"></div>
+
+    <form asp-action="BillCollection" method="post" class="row g-3 align-items-end mb-4">
+        <div class="col-md-3">
+            <label class="form-label" asp-for="Query.BillType"></label>
+            <select asp-for="Query.BillType" class="form-select" onchange="kgdclTypeChanged()">
+                <option value="NM">Non-Metered</option>
+                <option value="MM">Metered (one month)</option>
+                <option value="MP">Metered Installment</option>
+                <option value="DN">Demand Note</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" asp-for="Query.CustomerCode"></label>
+            <input asp-for="Query.CustomerCode" class="form-control" maxlength="20" autocomplete="off" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label" asp-for="Query.MobileNo"></label>
+            <input asp-for="Query.MobileNo" class="form-control" maxlength="11" inputmode="numeric" autocomplete="off" />
+        </div>
+        <div class="col-md-2" id="dnBox">
+            <label class="form-label" asp-for="Query.DemandNoteCode"></label>
+            <input asp-for="Query.DemandNoteCode" class="form-control" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary">Get Details</button>
+        </div>
+    </form>
+
+    <script>
+        function kgdclTypeChanged() {
+            var type = document.getElementById('Query_BillType').value;
+            document.getElementById('dnBox').style.display = (type === 'DN') ? '' : 'none';
+        }
+        kgdclTypeChanged();
+    </script>
+
+    @if (bill != null)
+    {
+        if (!string.IsNullOrEmpty(bill.Notice))
+        {
+            <div class="alert alert-warning">@bill.Notice</div>
+        }
+
+        <div class="card shadow-sm">
+            <div class="card-header fw-bold">Bill details</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-3"><label class="form-label small">Customer Code</label><input class="form-control form-control-sm" value="@bill.CustomerCode" readonly /></div>
+                    <div class="col-md-3"><label class="form-label small">Mobile No</label><input class="form-control form-control-sm" value="@bill.MobileNo" readonly /></div>
+                    <div class="col-md-3"><label class="form-label small">Name</label><input class="form-control form-control-sm" value="@(string.IsNullOrEmpty(bill.Name) ? "-" : bill.Name)" readonly /></div>
+
+                    @if (bill.BillType == "MM")
+                    {
+                        <div class="col-md-3"><label class="form-label small">Bill Month</label><input class="form-control form-control-sm" value="@bill.BillMonth @bill.BillYear" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Gas Bill</label><input class="form-control form-control-sm" value="@(bill.GasBill?.ToString("N2", inv))" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Meter Charge</label><input class="form-control form-control-sm" value="@(bill.MeterCharge?.ToString("N2", inv))" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Surcharge</label><input class="form-control form-control-sm" value="@bill.SurchargeAmount" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Last Payment Date</label><input class="form-control form-control-sm" value="@bill.LastPaymentDate" readonly /></div>
+                    }
+                    else if (bill.BillType == "MP")
+                    {
+                        <div class="col-md-3"><label class="form-label small">Installment No</label><input class="form-control form-control-sm" value="@bill.InstallmentNo" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Installment Amount</label><input class="form-control form-control-sm" value="@(bill.InstallmentAmount?.ToString("N2", inv))" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Surcharge</label><input class="form-control form-control-sm" value="@bill.SurchargeAmount" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Last Payment Date</label><input class="form-control form-control-sm" value="@bill.LastPaymentDate" readonly /></div>
+                    }
+                    else if (bill.BillType == "DN")
+                    {
+                        <div class="col-md-3"><label class="form-label small">Demand Note Code</label><input class="form-control form-control-sm" value="@bill.DemandNoteCode" readonly /></div>
+                        <div class="col-md-6"><label class="form-label small">Demand Note Details</label><input class="form-control form-control-sm" value="@bill.DemandNoteDetails" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Status</label><input class="form-control form-control-sm" value="@bill.DemandNoteStatus" readonly /></div>
+                    }
+                    else
+                    {
+                        <div class="col-md-3"><label class="form-label small">Category</label><input class="form-control form-control-sm" value="@bill.Category" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Billing Months</label><input class="form-control form-control-sm" value="@bill.BillingMonths" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Surcharge Amount</label><input class="form-control form-control-sm" value="@bill.SurchargeAmount" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Last Payment Date</label><input class="form-control form-control-sm" value="@bill.LastPaymentDate" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Zone</label><input class="form-control form-control-sm" value="@bill.Zone" readonly /></div>
+                        <div class="col-md-3"><label class="form-label small">Is Govt.</label><input class="form-control form-control-sm" value="@bill.IsGovt" readonly /></div>
+                    }
+
+                    <div class="col-md-3">
+                        <label class="form-label small">@(bill.BillType == "NM" ? "Current Total" : "Total Amount")</label>
+                        <input class="form-control form-control-sm fw-bold text-danger" style="font-size: 15px;" value="@bill.CurrentTotal.ToString("N2", inv)" readonly />
+                    </div>
+                </div>
+
+                <hr />
+
+                <form asp-action="PayBill" method="post" onsubmit="return kgdclConfirm();">
+                    <input type="hidden" name="billType" value="@bill.BillType" />
+                    <input type="hidden" name="demandNoteCode" value="@bill.DemandNoteCode" />
+                    <input type="hidden" name="customerCode" value="@bill.CustomerCode" />
+                    <input type="hidden" name="mobileNo" value="@bill.MobileNo" />
+
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label small" for="payMode">Pay Mode</label>
+                            <select id="payMode" name="payMode" class="form-select form-select-sm" onchange="kgdclModeChanged()">
+                                <option value="">---Select From List---</option>
+                                @if (bill.HasDues)
+                                {
+                                    <option value="CA" selected="@(bill.BillType == "MP" || bill.BillType == "DN")">CA - Pay With Cash</option>
+                                }
+                                @if (bill.BillType == "NM")
+                                {
+                                    <option value="AD">AD - Advance Payment</option>
+                                    <option value="CQ">CQ - Cheque (paid to KGDCL after it clears)</option>
+                                }
+                                @if (bill.BillType == "MM")
+                                {
+                                    <option value="CH">CH - Cash + Chalan (AIT paid at source)</option>
+                                    <option value="PO">PO - Cash + Pay Order (AIT paid at source)</option>
+                                    <option value="CQ">CQ - Cheque (paid to KGDCL after it clears)</option>
+                                    <option value="CC">CC - Cheque + Chalan (AIT paid at source)</option>
+                                    <option value="PC">PC - Cheque + Pay Order (AIT paid at source)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small" for="confirmTotal">Confirm Total</label>
+                            <input id="confirmTotal" name="confirmTotal" class="form-control form-control-sm fw-bold text-danger"
+                                   style="font-size: 15px;" value="@bill.CurrentTotal.ToString("0.##", inv)" inputmode="decimal" autocomplete="off" />
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-primary">Pay Bill</button>
+                        </div>
+                    </div>
+                    @if (bill.BillType == "NM" || bill.BillType == "MM")
+                    {
+                        <div id="chequeBox" style="display: none;" class="mt-3 border rounded p-3 bg-light">
+                            <div class="row g-3">
+                                <div class="col-md-3"><label class="form-label small" for="chequeNo">Cheque No</label><input id="chequeNo" name="chequeNo" class="form-control form-control-sm" maxlength="40" autocomplete="off" /></div>
+                                <div class="col-md-3"><label class="form-label small" for="chequeBranch">Cheque Branch</label><input id="chequeBranch" name="chequeBranch" class="form-control form-control-sm" maxlength="60" autocomplete="off" /></div>
+                                <div class="col-md-3"><label class="form-label small" for="chequeBank">Cheque Bank</label><input id="chequeBank" name="chequeBank" class="form-control form-control-sm" maxlength="60" autocomplete="off" /></div>
+                                <div class="col-md-3">
+                                    <label class="form-label small" for="chequeDate">Cheque Date (the day it was handed in)</label>
+                                    <input id="chequeDate" name="chequeDate" type="date" class="form-control form-control-sm" value="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-2">
+                                The cheque is only <strong>held</strong>: nothing goes to KGDCL until it has cleared (<em>Pending Cheques</em>, then <em>Cheque cleared</em>).
+                                The amount payable is worked out as of the cheque date.
+                            </div>
+                        </div>
+                    }
+
+                    @if (bill.BillType == "MM")
+                    {
+                        <div id="taxBox" style="display: none;" class="mt-3 border rounded p-3 bg-light">
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label class="form-label small" for="aitAmount">AIT Amount (source tax)</label>
+                                    <input id="aitAmount" name="aitAmount" class="form-control form-control-sm" inputmode="decimal" autocomplete="off" oninput="kgdclAitChanged()" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">Cash to collect (Total - AIT)</label>
+                                    <div id="cashBox" class="form-control form-control-sm fw-bold text-danger">-</div>
+                                </div>
+                                <div class="col-md-6 small text-muted align-self-end">
+                                    The customer pays the source tax (AIT) separately. The bank must collect the document of that payment.
+                                </div>
+                            </div>
+
+                            <div id="chalanBox" class="row g-3 mt-1">
+                                <div class="col-md-3"><label class="form-label small" for="chalanNo">Chalan No</label><input id="chalanNo" name="chalanNo" class="form-control form-control-sm" maxlength="50" autocomplete="off" /></div>
+                                <div class="col-md-3"><label class="form-label small" for="chalanDate">Chalan Date</label><input id="chalanDate" name="chalanDate" type="date" class="form-control form-control-sm" /></div>
+                                <div class="col-md-3"><label class="form-label small" for="chalanBank">Chalan Bank</label><input id="chalanBank" name="chalanBank" class="form-control form-control-sm" maxlength="200" autocomplete="off" /></div>
+                                <div class="col-md-3"><label class="form-label small" for="chalanBranch">Chalan Branch</label><input id="chalanBranch" name="chalanBranch" class="form-control form-control-sm" maxlength="200" autocomplete="off" /></div>
+                            </div>
+
+                            <div id="payOrderBox" class="row g-3 mt-1">
+                                <div class="col-md-2"><label class="form-label small" for="payOrderNo">Pay Order No</label><input id="payOrderNo" name="payOrderNo" class="form-control form-control-sm" maxlength="50" autocomplete="off" /></div>
+                                <div class="col-md-2"><label class="form-label small" for="payOrderDate">Pay Order Date</label><input id="payOrderDate" name="payOrderDate" type="date" class="form-control form-control-sm" /></div>
+                                <div class="col-md-3"><label class="form-label small" for="payOrderBank">Pay Order Bank</label><input id="payOrderBank" name="payOrderBank" class="form-control form-control-sm" maxlength="200" autocomplete="off" /></div>
+                                <div class="col-md-3"><label class="form-label small" for="payOrderBranch">Pay Order Branch</label><input id="payOrderBranch" name="payOrderBranch" class="form-control form-control-sm" maxlength="200" autocomplete="off" /></div>
+                                <div class="col-md-2"><label class="form-label small" for="payOrderAuthDate">Authorized Date</label><input id="payOrderAuthDate" name="payOrderAuthDate" type="date" class="form-control form-control-sm" /></div>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="form-text mt-2">
+                        @if (bill.BillType != "NM")
+                        {
+                            <span>Cash: the amount must be the same as Total Amount.
+                            @(bill.BillType == "MM" ? "KGDCL takes the OLDEST month with a bill due first; after this one, ask again for the next month. With Chalan / Pay Order the customer pays part of the bill as source tax (AIT): cash + AIT = the bill." : bill.BillType == "MP" ? "KGDCL takes the OLDEST installment first; after this one, ask again for the next one." : "")</span>
+                        }
+                        else if (bill.HasDues)
+                        {
+                            <span>Cash: the amount must be the same as Current Total. Advance: <strong>type the advance amount</strong>
+                            (any amount, once a day for a customer) - the box is emptied when you choose Advance.
+                            KGDCL accepts an advance only when nothing is due, so with a bill to pay it will refuse one.</span>
+                        }
+                        else
+                        {
+                            <span><strong>No dues.</strong> Only an advance can be received: choose Advance and type the amount
+                            (any amount, once a day for a customer).</span>
+                        }
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script>
+            var KGDCL_BILL = parseFloat('@bill.CurrentTotal.ToString("0.##", inv)');
+            var KGDCL_TYPE = '@bill.BillType';
+
+            function kgdclEl(id) { return document.getElementById(id); }
+
+            function kgdclFormat(n) { return (Math.round(n * 100) / 100).toString(); }
+
+            function kgdclFlags(mode) {
+                return {
+                    tax: mode === 'CH' || mode === 'PO' || mode === 'CC' || mode === 'PC',     // the source tax (AIT) is paid separately
+                    chalan: mode === 'CH' || mode === 'CC',
+                    payOrder: mode === 'PO' || mode === 'PC',
+                    cheque: mode === 'CQ' || mode === 'CC' || mode === 'PC'
+                };
+            }
+
+            // Cash / Cheque = the bill's amount (filled in). Advance = an amount the teller must type: the bill's amount is
+            // NOT left in the box, otherwise a whole bill could be received as an "advance" by mistake.
+            // With a chalan / pay order the cash is the bill minus the source tax (AIT) and is worked out from the AIT.
+            function kgdclModeChanged() {
+                var mode = kgdclEl('payMode').value;
+                var box = kgdclEl('confirmTotal');
+                var f = kgdclFlags(mode);
+                var taxBox = kgdclEl('taxBox');
+                var chequeBox = kgdclEl('chequeBox');
+
+                if (taxBox) {
+                    taxBox.style.display = f.tax ? '' : 'none';
+                    kgdclEl('chalanBox').style.display = f.chalan ? '' : 'none';
+                    kgdclEl('payOrderBox').style.display = f.payOrder ? '' : 'none';
+                }
+                if (chequeBox) chequeBox.style.display = f.cheque ? '' : 'none';
+
+                box.readOnly = f.tax || mode === 'CQ';
+
+                if (mode === 'AD') {
+                    box.value = '';
+                    box.placeholder = 'Advance amount';
+                    box.focus();
+                } else if (mode === 'CA' || mode === 'CQ') {
+                    box.value = kgdclFormat(KGDCL_BILL);
+                    box.placeholder = '';
+                } else if (f.tax) {
+                    kgdclAitChanged();
+                }
+            }
+
+            function kgdclAitChanged() {
+                var ait = parseFloat(kgdclEl('aitAmount').value);
+                var box = kgdclEl('confirmTotal');
+                var cash = KGDCL_BILL - ait;
+
+                if (ait > 0 && ait < KGDCL_BILL) {
+                    box.value = kgdclFormat(cash);
+                    kgdclEl('cashBox').textContent = 'Tk ' + cash.toFixed(2);
+                } else {
+                    box.value = '';
+                    kgdclEl('cashBox').textContent = '-';
+                }
+            }
+
+            function kgdclFilled(ids) {
+                for (var i = 0; i < ids.length; i++) {
+                    if (!kgdclEl(ids[i]).value.trim()) { kgdclEl(ids[i]).focus(); return false; }
+                }
+                return true;
+            }
+
+            function kgdclConfirm() {
+                var mode = kgdclEl('payMode').value;
+                var amount = parseFloat(kgdclEl('confirmTotal').value);
+                var bill = KGDCL_BILL;
+                var f = kgdclFlags(mode);
+                var extra = '';
+
+                if (!mode) { alert('Please select a pay mode.'); return false; }
+
+                if (f.tax) {
+                    var ait = parseFloat(kgdclEl('aitAmount').value);
+                    if (!(ait > 0 && ait < bill)) { alert('AIT amount must be more than zero and less than the bill amount.'); return false; }
+
+                    var need = f.chalan
+                        ? ['chalanNo', 'chalanDate', 'chalanBank', 'chalanBranch']
+                        : ['payOrderNo', 'payOrderDate', 'payOrderBank', 'payOrderBranch', 'payOrderAuthDate'];
+
+                    if (!kgdclFilled(need)) { alert('Please fill in all the ' + (f.chalan ? 'chalan' : 'pay order') + ' details.'); return false; }
+                    extra = ' + AIT Tk ' + ait.toFixed(2) + ' (paid at source)';
+                }
+
+                if (f.cheque) {
+                    if (!kgdclFilled(['chequeNo', 'chequeBranch', 'chequeBank', 'chequeDate'])) { alert('Please fill in the cheque number, branch, bank and date.'); return false; }
+                }
+
+                // a metered bill can also be paid with a chalan / pay order: say clearly when it is the WHOLE bill in cash
+                if (mode === 'CA' && KGDCL_TYPE === 'MM') extra = ' - the WHOLE bill in CASH, no source tax (AIT)';
+
+                if (!(amount > 0)) { alert('Please enter a valid amount.'); return false; }
+                if ((mode === 'CA' || mode === 'CQ') && Math.abs(amount - bill) > 0.0049) {
+                    alert('Please correct Confirm amount. Bill amount and Confirm amount is not same.');
+                    return false;
+                }
+                if (mode === 'AD' && Math.abs(amount - bill) < 0.0049 &&
+                    !confirm('You chose ADVANCE, but the amount is the same as the bill (Tk ' + bill.toFixed(2) + '). Is this really an advance?')) {
+                    return false;
+                }
+
+                var who = @Json.Serialize(string.IsNullOrEmpty(bill.Name) ? bill.CustomerCode : bill.Name);
+
+                if (f.cheque) {
+                    return confirm('Receive a CHEQUE of Tk ' + amount.toFixed(2) + ' (' + mode + ')' + extra + ' from ' + who +
+                                   '?\n\nIt is only held. Nothing goes to KGDCL until the cheque has cleared (Pending Cheques, then Cheque cleared).');
+                }
+
+                return confirm('Collect Tk ' + amount.toFixed(2) + ' (' + mode + ')' + extra + ' from ' + who + '?');
+            }
+
+            kgdclModeChanged();
+        </script>
+    }
+
+    <a asp-controller="KGDCL" asp-action="Index" class="btn btn-secondary mt-3">Back to KGDCL</a>
+</div>

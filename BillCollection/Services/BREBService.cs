@@ -106,6 +106,9 @@ namespace BillCollection.Services
                 bill.SMSAccountNo ??= request.SMSAccountNo;
             }
 
+            // Never offer a bill that already has a payment in this system.
+            await EnsureNoDuplicatePaymentAsync(bill, cancellationToken);
+
             // Shown on the bill page and used when the payment is saved (like the old BKB project).
             bill.PayerTransactionId = await GeneratePayerTransactionIdAsync(cancellationToken);
 
@@ -135,6 +138,8 @@ namespace BillCollection.Services
 
             if (!_cache.TryGetValue(key, out BREBBillingInfoResponse? bill) || bill == null)
                 throw new Exception("The bill session has expired. Please query the bill again.");
+
+            await EnsureNoDuplicatePaymentAsync(bill, cancellationToken);
 
             var transactionId = await SaveBillingTransactionAsync(branchId, bill, username, cancellationToken);
 
@@ -277,6 +282,61 @@ namespace BillCollection.Services
                 transactionId, response.ErrorText);
 
             return new BREBPaymentSubmitResponse { Success = false, Message = response.ErrorText };
+        }
+
+        // =====================================================================
+        // DUPLICATE PAYMENT GUARD
+        // BREB itself answers 202.1 / 202.2, but this also protects when BREB is not asked
+        // (test mode), when a payment of another BKB branch is still unsettled, or after a
+        // time-out where the outcome is unknown. Electricity bills only (they have a bill month).
+        //   - in flight (Waiting / Pending / Dispute): blocks the same account + bill month
+        //   - Success: blocks the same account + bill month + same amount
+        //   - Failed / never submitted: never blocks
+        // =====================================================================
+        private async Task EnsureNoDuplicatePaymentAsync(
+            BREBBillingInfoResponse bill, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(bill.SMSAccountNo) || string.IsNullOrWhiteSpace(bill.BillMonth))
+                return;
+
+            var sms = bill.SMSAccountNo;
+            var month = bill.BillMonth;
+            var amount = bill.Amount;
+
+            var existing = await _context.BREBTransactions
+                .AsNoTracking()
+                .Where(x =>
+                    x.SMSAccountNo == sms &&
+                    x.BillMonth == month &&
+                    ((x.TxnStatus == StSuccess && x.Amount == amount) ||
+                     x.TxnStatus == StWaiting ||
+                     x.TxnStatus == StPending ||
+                     x.TxnStatus == StDispute))
+                .OrderByDescending(x => x.CreatedOn)
+                .Select(x => new { x.BranchId, x.PayerTransactionId, x.TxnStatus, x.CreatedOn })
+                .FirstOrDefaultAsync(ct);
+
+            if (existing == null) return;
+
+            var what = existing.TxnStatus switch
+            {
+                StSuccess => "is already paid",
+                StWaiting => "was submitted and is waiting for acknowledgement",
+                StPending => "is pending (BREB's answer is not confirmed)",
+                _ => "is under dispute"
+            };
+
+            var advice = existing.TxnStatus == StSuccess
+                ? "Do not collect this bill again."
+                : "Settle it first (Unsuccessful List: Acknowledge or Check & Sync, or Dispute Bill) before collecting again.";
+
+            _logger.LogWarning(
+                "BREB duplicate payment blocked. Account: {AccountNo}, BillMonth: {BillMonth}, Existing: {PayerTxnId} ({Status})",
+                MaskAccountNo(sms), month, existing.PayerTransactionId, existing.TxnStatus);
+
+            throw new Exception(
+                $"This bill {what} in this system (Transaction ID {existing.PayerTransactionId}, " +
+                $"{existing.CreatedOn:dd-MMM-yyyy hh:mm tt}). {advice}");
         }
 
         // =====================================================================

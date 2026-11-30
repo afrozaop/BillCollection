@@ -18,6 +18,9 @@ var app = builder.Build();
 
 var S = new MockState(app.Configuration, app.Environment.ContentRootPath);
 
+KgdclMock.Init(app.Configuration);
+KgdclMock.Map(app);
+
 Console.WriteLine("==============================================================");
 Console.WriteLine(" ICBS MOCK SERVER  (test tool - not the real BREB)");
 Console.WriteLine($" API key  : {S.ApiKey}");
@@ -35,6 +38,8 @@ Console.WriteLine(" BillType 20 account: 2020000000001 (5000.00)");
 Console.WriteLine($" Bills loaded: {S.Bills.Count}  ({S.LoadMessage})");
 Console.WriteLine(" All accounts: /_mock/bills");
 Console.WriteLine(" Admin / fault injection: /_mock/state  (see README.md)");
+var kgdclBase = $"http://localhost:{app.Configuration["Mock:Port"] ?? "5099"}/karnaphuliapp/api";
+KgdclMock.Banner(kgdclBase);
 Console.WriteLine("==============================================================");
 
 // ------------------------------------------------------------------ admin endpoints
@@ -42,6 +47,7 @@ app.MapMethods("/_mock/state", new[] { "GET" }, () => { lock (S.Gate) return Res
 
 app.MapMethods("/_mock/reset", new[] { "GET", "POST" }, () =>
 {
+    KgdclMock.Reset();
     lock (S.Gate) { S.Reset(); return Results.Json(new { reset = true, bills = S.Bills.Count, file = S.LoadMessage }); }
 });
 
@@ -237,6 +243,7 @@ class MockState
     public readonly object Gate = new();
 
     public string ApiKey, Username, Password;
+    public string DefaultPassword = "";
     public int TokenMinutes = 15;
     public int AuthLimit = 100;
     public int AuthCount;
@@ -263,12 +270,14 @@ class MockState
         ApiKey = cfg["Mock:ApiKey"] ?? "MOCK-API-KEY";
         Username = cfg["Mock:Username"] ?? "bkb_mock";
         Password = cfg["Mock:Password"] ?? "mock-pass-123";
+        DefaultPassword = Password;
         Reset();
     }
 
     public void Reset()
     {
         AccessTokens.Clear(); RefreshTokens.Clear(); Faults.Clear(); Refs.Clear(); AuthCount = 0;
+        Password = DefaultPassword;      // a password changed through /authenticate/changepassword is reset, too
         var month = DateTime.Now.AddMonths(-1).ToString("MMM-yyyy", CultureInfo.InvariantCulture);
         Bills = new List<BillDef>
         {

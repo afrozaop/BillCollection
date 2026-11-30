@@ -69,14 +69,18 @@ namespace BillCollection.Services
             foreach (var item in assigned)
             {
                 var code = item.Provider?.ProviderCode ?? string.Empty;
+                var kind = KindOf(code, item.Provider?.ProviderName);
 
                 // Only BREB has collection data in this application so far.
                 // Add the other providers here when their transactions exist.
                 var summary =
-                    code == "BREB"
+                    kind == "BREB"
                         ? await BuildBrebSummaryAsync(branchId, today)
-                        : new ProviderSummaryViewModel();
+                        : kind == "KGDCL"
+                            ? await BuildKgdclSummaryAsync(branchId, today)
+                            : new ProviderSummaryViewModel();
 
+                summary.Kind = kind;
                 summary.ProviderCode = code;
                 summary.ProviderName = item.Provider?.ProviderName ?? code;
 
@@ -163,6 +167,93 @@ namespace BillCollection.Services
             }
 
             return summary;
+        }
+
+
+        private async Task<ProviderSummaryViewModel>
+            BuildKgdclSummaryAsync(
+                int branchId,
+                DateTime today)
+        {
+            var monthStart = new DateTime(today.Year, today.Month, 1);
+            var weekStart = today.AddDays(-6);
+            var since = monthStart < weekStart ? monthStart : weekStart;
+            var tomorrow = today.AddDays(1);
+
+            var rows = await _context.KGDCLTransactions
+                .AsNoTracking()
+                .Where(x =>
+                    x.BranchId == branchId &&
+                    x.TxnStatus == "Success" &&
+                    x.BillCreatedOn >= since)
+                .Select(x => new
+                {
+                    x.BillCreatedOn,
+                    x.TotalCollection
+                })
+                .ToListAsync();
+
+            var todayRows = rows.Where(x => x.BillCreatedOn >= today && x.BillCreatedOn < tomorrow).ToList();
+            var monthRows = rows.Where(x => x.BillCreatedOn >= monthStart).ToList();
+
+            var pending = await _context.KGDCLTransactions
+                .AsNoTracking()
+                .CountAsync(x => x.BranchId == branchId && x.TxnStatus == "Pending");
+
+            var failedToday = await _context.KGDCLTransactions
+                .AsNoTracking()
+                .CountAsync(x =>
+                    x.BranchId == branchId &&
+                    x.TxnStatus == "Failed" &&
+                    x.BillCreatedOn >= today &&
+                    x.BillCreatedOn < tomorrow);
+
+            var summary = new ProviderSummaryViewModel
+            {
+                HasSummary = true,
+                TodayCount = todayRows.Count,
+                TodayAmount = todayRows.Sum(x => x.TotalCollection),
+                MonthCount = monthRows.Count,
+                MonthAmount = monthRows.Sum(x => x.TotalCollection),
+                LastCollectionOn = rows.Count == 0 ? null : rows.Max(x => x.BillCreatedOn),
+                PendingCount = pending,
+                DisputeCount = 0,
+                FailedTodayCount = failedToday
+            };
+
+            for (var i = 0; i < 7; i++)
+            {
+                var day = today.AddDays(-i);
+                var next = day.AddDays(1);
+                var dayRows = rows.Where(x => x.BillCreatedOn >= day && x.BillCreatedOn < next).ToList();
+
+                summary.Last7Days.Add(new ProviderDaySummary
+                {
+                    Date = day,
+                    Count = dayRows.Count,
+                    Amount = dayRows.Sum(x => x.TotalCollection)
+                });
+            }
+
+            return summary;
+        }
+
+
+        /// <summary>
+        /// What the application can do for a provider. Karnaphuli Gas is KGDCL: the provider row of the
+        /// database may be called KGDCL or KARNAPHULI (or have either in its name).
+        /// </summary>
+        public static string KindOf(string? code, string? name)
+        {
+            var c = (code ?? string.Empty).Trim().ToUpperInvariant();
+            var n = (name ?? string.Empty).Trim().ToUpperInvariant();
+
+            if (c == "BREB") return "BREB";
+
+            if (c == "KGDCL" || c == "KARNAPHULI" || n.Contains("KGDCL") || n.Contains("KARNAPHULI"))
+                return "KGDCL";
+
+            return string.Empty;
         }
 
     }

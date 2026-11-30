@@ -7,5 +7,11 @@ namespace BillCollection.Interfaces
 
         /// <summary>Forget the cached access token (e.g. after a 401 from BREB).</summary>
         void InvalidateAccessToken();
+
+        /// <summary>Forget access AND refresh token (e.g. after the password changed): the next call logs in again.</summary>
+        void InvalidateAll();
+
+        /// <summary>How the last login went (null before the first one).</summary>
+        BillCollection.Models.BREB.BREBLoginInfo? LastLoginInfo { get; }
     }
 }

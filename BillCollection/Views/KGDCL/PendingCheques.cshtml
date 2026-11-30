@@ -1,0 +1,129 @@
+@model BillCollection.ViewModels.KGDCL.KGDCLChequeListViewModel
+
+@{
+    ViewData["Title"] = "KGDCL Pending Cheques";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="container-fluid mt-4">
+
+    <h2>KGDCL Pending Cheques</h2>
+    <p class="text-muted">
+        Cheques that were taken and are <strong>held</strong>. KGDCL is told only when a cheque has <strong>cleared</strong>
+        (<em>Cheque cleared: Pay to KGDCL</em>); a cheque that comes back is cancelled (<em>Cheque returned: Cancel</em>).
+    </p>
+    <hr />
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success">@TempData["Success"]</div>
+    }
+    @if (TempData["Warning"] != null)
+    {
+        <div class="alert alert-warning">@TempData["Warning"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger">@TempData["Error"]</div>
+    }
+
+    @if (Model.IsMockMode)
+    {
+        <div class="alert alert-warning"><strong>TEST MODE</strong> - no call is made to KGDCL.</div>
+    }
+
+    <p>
+        @if (Model.IncludeSettled)
+        {
+            <a asp-action="PendingCheques" class="btn btn-outline-secondary btn-sm">Show only the held cheques</a>
+        }
+        else
+        {
+            <a asp-action="PendingCheques" asp-route-all="true" class="btn btn-outline-secondary btn-sm">Show cleared and cancelled too</a>
+        }
+    </p>
+
+    @if (Model.Items.Any())
+    {
+        <div class="table-responsive">
+            <table class="table table-bordered table-striped align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>#</th>
+                        <th>Taken on</th>
+                        <th>Customer Code</th>
+                        <th>Customer Name</th>
+                        <th>Bill</th>
+                        <th>Cheque (No, Branch, Bank)</th>
+                        <th>Cheque Date</th>
+                        <th>Mode</th>
+                        <th class="text-end">Cheque Amount</th>
+                        <th class="text-end">AIT</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>@item.Id</td>
+                            <td>@item.BillCreatedOn.ToString("dd-MMM-yyyy hh:mm tt", inv)</td>
+                            <td>@item.CustomerCode</td>
+                            <td>@item.CustomerName</td>
+                            <td>
+                                @(item.BillType == "MM" ? $"Metered {item.BillMonth} {item.BillYear}" : "Non-metered")
+                            </td>
+                            <td>@item.ChequeDetails</td>
+                            <td>@item.ChequePaydate</td>
+                            <td>@item.PaymentType</td>
+                            <td class="text-end">@item.TotalCollection.ToString("N2", inv)</td>
+                            <td class="text-end">@(item.AITAmount.HasValue ? item.AITAmount.Value.ToString("N2", inv) : "")</td>
+                            <td>
+                                @if (item.PendingStatus == "Pending")
+                                {
+                                    <span class="badge bg-warning text-dark">Held</span>
+                                }
+                                else if (item.PendingStatus == "Cleared")
+                                {
+                                    <span class="badge bg-success">Cleared</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">@item.PendingStatus</span>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                @if (item.PendingStatus == "Pending")
+                                {
+                                    <form asp-action="ClearCheque" method="post" class="d-inline"
+                                          onsubmit="return confirm('Has this cheque really cleared?\n\nThe payment goes to KGDCL now.');">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <input type="hidden" name="all" value="@(Model.IncludeSettled ? "true" : "false")" />
+                                        <button type="submit" class="btn btn-sm btn-success">Cheque cleared: Pay to KGDCL</button>
+                                    </form>
+                                    <form asp-action="CancelCheque" method="post" class="d-inline"
+                                          onsubmit="return confirm('The cheque came back (returned / dishonoured)? Nothing was paid to KGDCL and the bill can be collected again.');">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <input type="hidden" name="all" value="@(Model.IncludeSettled ? "true" : "false")" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cheque returned: Cancel</button>
+                                    </form>
+                                }
+                                else if (item.PendingStatus == "Cleared" && item.ClearedTransactionId.HasValue)
+                                {
+                                    <a asp-action="CollectionList" asp-route-date="@item.ClearedOn?.ToString("yyyy-MM-dd")" class="btn btn-sm btn-outline-secondary">See payment</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">@(Model.IncludeSettled ? "No cheques." : "No held cheques.")</div>
+    }
+
+    <a asp-controller="KGDCL" asp-action="Index" class="btn btn-secondary">Back to KGDCL</a>
+</div>

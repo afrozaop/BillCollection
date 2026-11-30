@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using BillCollection.Models.BREB;
+using BillCollection.Models.KGDCL;
 using Serilog;
 
 
@@ -80,6 +81,36 @@ builder.Services.AddHttpClient("BREB", (sp, client) =>
 });
 
 builder.Services.AddSingleton<IBREBTokenProvider, BREBTokenProvider>();
+builder.Services.AddSingleton<IBREBCredentialStore, BREBCredentialStore>();
+builder.Services.AddScoped<IBREBPasswordService, BREBPasswordService>();
+builder.Services.AddScoped<IBREBDiagnosticsService, BREBDiagnosticsService>();
+
+// ---- KGDCL (Karnaphuli Gas) bill collection API ----
+builder.Services.Configure<KGDCLOptions>(builder.Configuration.GetSection("KGDCL"));
+
+builder.Services.AddHttpClient(KGDCLApiClient.ClientName, (sp, client) =>
+{
+    var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KGDCLOptions>>().Value;
+
+    if (!string.IsNullOrWhiteSpace(o.BaseUrl))
+        client.BaseAddress = new Uri(o.BaseUrl.TrimEnd('/') + "/");
+
+    client.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+});
+
+builder.Services.AddHttpClient(KGDCLApiClient.ReconClientName, (sp, client) =>
+{
+    var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<KGDCLOptions>>().Value;
+    var url = string.IsNullOrWhiteSpace(o.ReconUrl) ? o.BaseUrl : o.ReconUrl;
+
+    if (!string.IsNullOrWhiteSpace(url))
+        client.BaseAddress = new Uri(url.TrimEnd('/') + "/");
+
+    client.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+});
+
+builder.Services.AddScoped<IKGDCLApiClient, KGDCLApiClient>();
+builder.Services.AddScoped<IKGDCLService, KGDCLService>();
 builder.Services.AddScoped<IBREBApiClient, BREBApiClient>();
 builder.Services.AddScoped<IBREBService, BREBService>();
 

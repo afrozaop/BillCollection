@@ -514,12 +514,12 @@ namespace BillCollection.Services
                     on transaction.BranchId equals branch.Id
 
                 where transaction.TxnStatus == "Success"
-                      && transaction.PaymentTimestamp >= startDate
-                      && transaction.PaymentTimestamp < endDate
+                      && transaction.CreatedOn >= startDate
+                      && transaction.CreatedOn < endDate
 
                 select new BREBAdminCollectionReportRowViewModel
                 {
-                    CollectionDate = transaction.PaymentTimestamp,
+                    CollectionDate = transaction.CreatedOn,
 
                     BranchCode = branch.BranchCode,
 
@@ -682,9 +682,12 @@ namespace BillCollection.Services
 
             var unsuccessfulStatuses = new[]
             {
-        "Failed",
-        "Unsuccessful"
-    };
+                "Failed",
+                "Unsuccessful",
+                "Pending",
+                "WaitingForAcknowledgement",
+                "Dispute"
+            };
 
             var query =
                 from transaction in _context.BREBTransactions.AsNoTracking()
@@ -692,14 +695,14 @@ namespace BillCollection.Services
                 join branch in _context.Branches.AsNoTracking()
                     on transaction.BranchId equals branch.Id
 
-                where transaction.PaymentTimestamp >= startDate
-                      && transaction.PaymentTimestamp < endDate
+                where transaction.CreatedOn >= startDate
+                      && transaction.CreatedOn < endDate
                       && transaction.TxnStatus != null
                       && unsuccessfulStatuses.Contains(transaction.TxnStatus)
 
                 select new BREBAdminCollectionReportRowViewModel
                 {
-                    CollectionDate = transaction.PaymentTimestamp,
+                    CollectionDate = transaction.CreatedOn,
                     BranchCode = branch.BranchCode,
                     BranchName = branch.Name,
                     SMSAccountNo = transaction.SMSAccountNo,

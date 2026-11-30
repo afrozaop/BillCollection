@@ -1,0 +1,71 @@
+@model BillCollection.Models.KGDCL.KGDCLTransaction
+
+@{
+    ViewData["Title"] = "KGDCL Payment Successful";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="container mt-4">
+
+    <h2 class="text-success">Success</h2>
+    <hr />
+
+    @if (ViewBag.IsMockMode == true)
+    {
+        <div class="alert alert-warning"><strong>TEST MODE</strong> - no call was made to KGDCL.</div>
+    }
+
+    <div class="row mb-2">
+        <div class="col-md-2 fw-bold">Transaction Status</div>
+        <div class="col-md-10"><b>@Model.ResMessage</b></div>
+    </div>
+    <div class="row mb-3">
+        <div class="col-md-2 fw-bold">Transaction ID</div>
+        <div class="col-md-10"><span class="fs-4 fw-bold">@Model.TransactionID</span></div>
+    </div>
+
+    <table class="table table-sm table-bordered" style="max-width: 640px;">
+        <tr><th style="width: 35%;">Customer Code</th><td>@Model.CustomerCode</td></tr>
+        <tr><th>Customer Name</th><td>@Model.CustomerName</td></tr>
+        <tr><th>Mobile No</th><td>@Model.CustomerMobile</td></tr>
+        <tr><th>Bill Type</th><td>@(Model.BillType == "MM" ? "Metered" : Model.BillType == "MP" ? "Metered installment" : Model.BillType == "DN" ? "Demand note" : "Non-metered")</td></tr>
+        @if (Model.BillType == "MM")
+        {
+            <tr><th>Bill Month</th><td>@Model.BillMonth @Model.BillYear</td></tr>
+        }
+        else if (Model.BillType == "MP")
+        {
+            <tr><th>Installment No</th><td>@Model.InstallmentNo</td></tr>
+        }
+        else if (Model.BillType == "DN")
+        {
+            <tr><th>Demand Note</th><td>@Model.DNoteCode - @Model.DNoteDetails</td></tr>
+        }
+        else
+        {
+            <tr><th>Billing Months</th><td>@Model.BillingMonths</td></tr>
+        }
+        <tr><th>Pay Mode</th><td>@(Model.PaymentType == "AD" ? "AD - Advance Payment" : Model.PaymentType == "CH" ? "CH - Cash + Chalan" : Model.PaymentType == "PO" ? "PO - Cash + Pay Order" : Model.PaymentType == "CQ" ? "CQ - Cheque" : Model.PaymentType == "CC" ? "CC - Cheque + Chalan" : Model.PaymentType == "PC" ? "PC - Cheque + Pay Order" : "CA - Cash")</td></tr>
+        <tr><th>Amount Collected</th><td>Tk @Model.TotalCollection.ToString("N2", inv)</td></tr>
+        @if (!string.IsNullOrEmpty(Model.ChequeDetails))
+        {
+            <tr><th>Cheque</th><td>@Model.ChequeDetails (dated @Model.ChequePaydate)</td></tr>
+        }
+        @if (Model.AITAmount > 0)
+        {
+            <tr><th>AIT (paid at source)</th><td>Tk @Model.AITAmount!.Value.ToString("N2", inv)</td></tr>
+            @if (Model.PaymentType == "CH" || Model.PaymentType == "CC")
+            {
+                <tr><th>Chalan</th><td>@Model.ChalanNo, @Model.ChalanDate, @Model.ChalanBank, @Model.ChalanBranch</td></tr>
+            }
+            else if (Model.PaymentType == "PO" || Model.PaymentType == "PC")
+            {
+                <tr><th>Pay Order</th><td>@Model.PayOrderNo, @Model.PayOrderDate, @Model.PayOrderBank, @Model.PayOrderBranch (authorized @Model.PayOrderAuthDate)</td></tr>
+            }
+        }
+        <tr><th>Date &amp; Time</th><td>@Model.BillCreatedOn.ToString("dd-MMM-yyyy hh:mm:ss tt", inv)</td></tr>
+    </table>
+
+    <a asp-action="BillCollection" class="btn btn-primary">Pay New Bill</a>
+    <a asp-action="CollectionList" class="btn btn-outline-primary">Collection List</a>
+</div>

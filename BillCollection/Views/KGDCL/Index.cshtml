@@ -1,0 +1,25 @@
+@{
+    ViewData["Title"] = "KGDCL";
+}
+<div class="container mt-4">
+    <h2 class="mb-4">KGDCL (Karnaphuli Gas) Services</h2>
+
+    @if (ViewBag.IsMockMode == true)
+    {
+        <div class="alert alert-warning">
+            <strong>TEST MODE</strong> - KGDCL's API is not connected. Test customer: <code>2001NM-117895</code> / <code>01820421851</code>.
+        </div>
+    }
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <a asp-controller="KGDCL" asp-action="BillCollection" class="btn btn-primary w-100 p-3">Bill Collection</a>
+        </div>
+        <div class="col-md-4">
+            <a asp-controller="KGDCL" asp-action="CollectionList" class="btn btn-outline-primary w-100 p-3">Collection List</a>
+        </div>
+        <div class="col-md-4">
+            <a asp-controller="KGDCL" asp-action="PendingCheques" class="btn btn-outline-primary w-100 p-3">Pending Cheques</a>
+        </div>
+    </div>
+</div>

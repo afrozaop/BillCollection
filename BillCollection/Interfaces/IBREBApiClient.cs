@@ -12,5 +12,6 @@ namespace BillCollection.Interfaces
         Task<BREBApiResponse<BREBDisputeData>> DisputeAsync(BREBDisputeRequest request, CancellationToken ct = default);
         Task<BREBApiResponse<BREBReportDetailData>> ReportDetailAsync(BREBReportDetailRequest request, CancellationToken ct = default);
         Task<BREBApiResponse<BREBReportSummaryData>> ReportSummaryAsync(BREBReportSummaryRequest request, CancellationToken ct = default);
+        Task<BREBApiResponse<BREBChangePasswordData>> ChangePasswordAsync(BREBChangePasswordRequest request, CancellationToken ct = default);
     }
 }

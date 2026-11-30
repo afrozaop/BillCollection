@@ -45,10 +45,14 @@ namespace BillCollection.Services
         public Task<BREBApiResponse<BREBReportSummaryData>> ReportSummaryAsync(BREBReportSummaryRequest r, CancellationToken ct = default)
             => PostAsync<BREBReportSummaryData>("report/summary", r, ct, mayHaveSideEffects: false);
 
+        public Task<BREBApiResponse<BREBChangePasswordData>> ChangePasswordAsync(BREBChangePasswordRequest r, CancellationToken ct = default)
+            // the body holds both passwords: never write it to the log
+            => PostAsync<BREBChangePasswordData>("authenticate/changepassword", r, ct, mayHaveSideEffects: true, logBody: false);
+
         // ------------------------------------------------------------------
 
         private async Task<BREBApiResponse<T>> PostAsync<T>(
-            string path, object body, CancellationToken ct, bool mayHaveSideEffects, bool retryOn401 = true)
+            string path, object body, CancellationToken ct, bool mayHaveSideEffects, bool retryOn401 = true, bool logBody = true)
         {
             var token = await _tokens.GetAccessTokenAsync(ct);
 
@@ -59,9 +63,9 @@ namespace BillCollection.Services
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            // Request bodies of these endpoints contain no secrets (token is only in the header).
+            // The other endpoints carry no secrets (the token is only in the header); logBody = false hides the body.
             _logger.LogInformation("BREB >> {Path} {Body}", path,
-                JsonSerializer.Serialize(body, BREBJson.Options));
+                logBody ? JsonSerializer.Serialize(body, BREBJson.Options) : "<hidden>");
 
             string text;
             int http;
@@ -103,11 +107,14 @@ namespace BillCollection.Services
 
             // Token rejected (expired early / revoked): renew once and retry.
             // A 401 means the request was NOT processed, so retrying is safe for every endpoint.
+            // (only for a rejected TOKEN: "401.1 Your current password is not valid." must not be sent twice,
+            //  a second wrong password could lock the ICBS account)
             if (retryOn401 && parsed.Status == 401 &&
-                parsed.Errors.Any(e => e.Code == "401" || e.Code == "401.1"))
+                parsed.Errors.Any(e => e.Code == "401" ||
+                    (e.Code == "401.1" && string.Equals(e.Message?.Trim(), "Invalid Token.", StringComparison.OrdinalIgnoreCase))))
             {
                 _tokens.InvalidateAccessToken();
-                return await PostAsync<T>(path, body, ct, mayHaveSideEffects, retryOn401: false);
+                return await PostAsync<T>(path, body, ct, mayHaveSideEffects, retryOn401: false, logBody: logBody);
             }
 
             // A 5xx on a state-changing call: BREB may or may not have processed it.

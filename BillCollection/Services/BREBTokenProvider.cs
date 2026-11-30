@@ -14,6 +14,7 @@ namespace BillCollection.Services
     {
         private readonly IHttpClientFactory _factory;
         private readonly BREBOptions _options;
+        private readonly IBREBCredentialStore _credentials;
         private readonly ILogger<BREBTokenProvider> _logger;
         private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -22,13 +23,17 @@ namespace BillCollection.Services
         private string? _refreshToken;
         private DateTime _refreshExpiresUtc = DateTime.MinValue;
 
+        public BREBLoginInfo? LastLoginInfo { get; private set; }
+
         public BREBTokenProvider(
             IHttpClientFactory factory,
             IOptions<BREBOptions> options,
+            IBREBCredentialStore credentials,
             ILogger<BREBTokenProvider> logger)
         {
             _factory = factory;
             _options = options.Value;
+            _credentials = credentials;
             _logger = logger;
         }
 
@@ -36,6 +41,14 @@ namespace BillCollection.Services
         {
             _accessToken = null;
             _accessExpiresUtc = DateTime.MinValue;
+        }
+
+        public void InvalidateAll()
+        {
+            _accessToken = null;
+            _accessExpiresUtc = DateTime.MinValue;
+            _refreshToken = null;
+            _refreshExpiresUtc = DateTime.MinValue;
         }
 
         public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
@@ -58,7 +71,7 @@ namespace BillCollection.Services
 
                 // 2) full login (counts against the daily authentication limit)
                 var data = await TryAuthenticateAsync(
-                    new { Username = _options.Username, Password = _options.Password },
+                    new { Username = _options.Username, Password = _credentials.GetPassword() },
                     "username/password", cancellationToken);
 
                 if (data == null)
@@ -83,6 +96,8 @@ namespace BillCollection.Services
             _accessToken = data.AccessToken;
             _accessExpiresUtc = DateTime.UtcNow + lifetime - margin;
 
+            double? refreshMinutes = null;
+
             if (!keepRefresh || !string.IsNullOrEmpty(data.RefreshToken))
             {
                 _refreshToken = data.RefreshToken;
@@ -92,6 +107,7 @@ namespace BillCollection.Services
                 if (DateTime.TryParse(data.RefreshTokenExpiresAt, out var exp) &&
                     DateTime.TryParse(data.CreateTimestamp, out var created) && exp > created)
                 {
+                    refreshMinutes = (exp - created).TotalMinutes;
                     _refreshExpiresUtc = DateTime.UtcNow + (exp - created) - margin;
                 }
                 else
@@ -100,9 +116,19 @@ namespace BillCollection.Services
                 }
             }
 
+            LastLoginInfo = new BREBLoginInfo
+            {
+                At = DateTime.Now,
+                Method = keepRefresh ? "refresh token" : "username/password",
+                ExpiresInMinutes = data.ExpiresIn,
+                AuthenticationLimit = data.AuthenticationLimit,
+                HasRefreshToken = !string.IsNullOrEmpty(_refreshToken) && _refreshExpiresUtc > DateTime.UtcNow,
+                RefreshLifetimeMinutes = refreshMinutes ?? LastLoginInfo?.RefreshLifetimeMinutes
+            };
+
             _logger.LogInformation(
-                "BREB token stored. ExpiresIn: {Minutes} min, AuthenticationLimit: {Limit}",
-                data.ExpiresIn, data.AuthenticationLimit ?? "n/a");
+                "BREB token stored ({Method}). ExpiresIn: {Minutes} min, AuthenticationLimit: {Limit}",
+                LastLoginInfo.Method, data.ExpiresIn, data.AuthenticationLimit ?? "n/a");
 
             return _accessToken!;
         }

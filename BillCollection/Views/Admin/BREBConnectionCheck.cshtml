@@ -1,0 +1,141 @@
+@model BillCollection.Models.BREB.BREBDiagnosticsPageViewModel
+
+@{
+    ViewData["Title"] = "BREB Connection Check";
+    var report = Model.Report;
+}
+
+<div class="container-fluid mt-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="bi bi-activity"></i> BREB Connection Check</h2>
+            <p class="text-muted mb-0">
+                Asks BREB a few read-only questions and compares the answers with the ICBS specification (v1.5).
+                It never submits, acknowledges or disputes a payment.
+            </p>
+        </div>
+        <a asp-controller="Admin" asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Dashboard</a>
+    </div>
+
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger">@TempData["Error"]</div>
+    }
+
+    @if (Model.UseMock)
+    {
+        <div class="alert alert-warning">
+            <strong>TEST MODE</strong> (BREB:UseMock = true): the BREB API is not connected, so there is nothing to check yet.
+            Set <code>"UseMock": false</code> and the real <code>BaseUrl</code>, <code>ApiKey</code>, <code>Username</code>
+            and <code>Password</code> first.
+        </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header fw-bold">Run the checks</div>
+        <div class="card-body">
+            <p class="small text-muted mb-3">
+                API address: <strong>@Model.BaseUrl</strong>. The checks use <strong>one full login</strong> (it counts against BREB's
+                daily authentication limit). Querying a test account <strong>locks that bill for a few minutes</strong>.
+                Use accounts of BREB's <em>test</em> environment only.
+            </p>
+
+            <form asp-controller="Admin" asp-action="BREBConnectionCheck" method="post"
+                  onsubmit="return confirm('Run the connection check now? It uses one login and locks the test bill for a few minutes.');">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label" for="TestSmsAccountNo">Test SMS account number (optional)</label>
+                        <input type="text" id="TestSmsAccountNo" name="TestSmsAccountNo" value="@Model.Input.TestSmsAccountNo" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="BranchRoutingNo">Branch routing number (needed for bank payer types)</label>
+                        <input type="text" id="BranchRoutingNo" name="BranchRoutingNo" value="@Model.Input.BranchRoutingNo" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-primary" disabled="@Model.UseMock">Run checks</button>
+                        @if (report != null)
+                        {
+                            <a asp-controller="Admin" asp-action="BREBConnectionCheckReport" class="btn btn-outline-secondary">Download report (.txt)</a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    @if (report != null)
+    {
+        <div class="alert @(report.Failed > 0 ? "alert-danger" : "alert-success")">
+            Run on @report.RanOn.ToString("dd-MMM-yyyy hh:mm tt"):
+            <strong>@report.Passed passed</strong>,
+            <strong>@report.Failed failed</strong>,
+            @report.Infos info,
+            @report.Skipped skipped.
+            <span class="d-block small mt-1">
+                <em>Info</em> means BREB answered differently from the specification or something is worth knowing, it is not necessarily an error.
+                Send the downloaded report to BREB if something fails.
+            </span>
+        </div>
+
+        <div class="table-responsive mb-4">
+            <table class="table table-bordered align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th style="width: 4%;"></th>
+                        <th style="width: 22%;">Check</th>
+                        <th style="width: 27%;">Specification says</th>
+                        <th>BREB answered</th>
+                        <th style="width: 7%;" class="text-end">ms</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in report.Checks)
+                    {
+                        var badge = c.Verdict switch
+                        {
+                            BillCollection.Models.BREB.BREBCheckVerdict.Pass => "bg-success",
+                            BillCollection.Models.BREB.BREBCheckVerdict.Fail => "bg-danger",
+                            BillCollection.Models.BREB.BREBCheckVerdict.Info => "bg-info text-dark",
+                            _ => "bg-secondary"
+                        };
+                        <tr>
+                            <td><span class="badge @badge">@c.Verdict.ToString().ToUpperInvariant()</span></td>
+                            <td class="fw-semibold">@c.Name</td>
+                            <td class="small">@c.Expected</td>
+                            <td>
+                                @c.Actual
+                                @if (!string.IsNullOrWhiteSpace(c.Note))
+                                {
+                                    <div class="small text-muted">@c.Note</div>
+                                }
+                            </td>
+                            <td class="text-end">@c.Milliseconds</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header fw-bold">Payment cycle - test by hand in BREB's test environment</div>
+        <div class="card-body">
+            <p class="small text-muted">
+                These change data at BREB, so they are not part of the automatic check. Do them with test accounts, one by one,
+                and write down what BREB really answers. Keep <em>AutoAcknowledge</em> = false for 3 and 4.
+            </p>
+            <ol class="mb-0">
+                <li><strong>Normal payment</strong>: Bill Query, Pay Bill. Expect Success and a receipt; BREB's own report shows the bill.</li>
+                <li><strong>Pay the same bill again</strong>: expect "Bill already paid" (202.1); the application also blocks it before asking BREB.</li>
+                <li><strong>Acknowledge in time</strong>: Pay, then Acknowledge within the time shown. Note how many minutes <code>ExpiresAt</code> really is.</li>
+                <li><strong>Acknowledge too late</strong>: Pay, wait until after <code>ExpiresAt</code>, Acknowledge. Expect 202.2 and status Pending; then Dispute (Acknowledge) and ask BREB how long the decision takes.</li>
+                <li><strong>Reset</strong>: Pay a wrong account on purpose, send Dispute (Reset) the same day. Does BREB accept it after the payment was acknowledged?</li>
+                <li><strong>Two users</strong>: query the same bill from two branches. Expect 202.3 for the second.</li>
+                <li><strong>LPC</strong>: an account whose LPC date is over. Expect 202.4.</li>
+                <li><strong>Reconcile</strong>: compare the Reconcile Report and Summary Report with BREB's figures for the same day.</li>
+                <li><strong>Day change</strong>: a payment around midnight. Check which day BREB books it on.</li>
+            </ol>
+        </div>
+    </div>
+</div>

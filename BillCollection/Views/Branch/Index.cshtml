@@ -68,9 +68,13 @@
                         <div class="card-header d-flex justify-content-between align-items-center">
                             <span class="fw-bold">@p.ProviderName <span class="badge bg-secondary ms-1">@p.ProviderCode</span></span>
 
-                            @if (p.ProviderCode == "BREB")
+                            @if (p.Kind == "BREB")
                             {
                                 <a asp-controller="BREB" asp-action="Index" class="btn btn-sm btn-primary">Open BREB</a>
+                            }
+                            else if (p.Kind == "KGDCL")
+                            {
+                                <a asp-controller="KGDCL" asp-action="Index" class="btn btn-sm btn-primary">Open KGDCL</a>
                             }
                             else
                             {
@@ -91,7 +95,10 @@
                                             <div class="text-muted small">Today</div>
                                             <div class="fw-bold">Tk @p.TodayAmount.ToString("N2")</div>
                                             <div class="small">@p.TodayCount bill(s)</div>
-                                            <div class="small text-muted">VAT @p.TodayVat.ToString("N2")</div>
+                                            @if (p.Kind != "KGDCL")
+                                            {
+                                                <div class="small text-muted">VAT @p.TodayVat.ToString("N2")</div>
+                                            }
                                         </div>
                                     </div>
                                     <div class="col-4">
@@ -105,12 +112,21 @@
                                         <div class="border rounded p-2 h-100 @(p.AttentionCount > 0 ? "border-danger" : "")">
                                             <div class="text-muted small">Needs attention</div>
                                             <div class="fw-bold @(p.AttentionCount > 0 ? "text-danger" : "text-success")">@p.AttentionCount</div>
-                                            <div class="small">
-                                                <a asp-controller="BREB" asp-action="UnsuccessfulList">@p.PendingCount waiting/pending</a>
-                                            </div>
-                                            <div class="small">
-                                                <a asp-controller="BREB" asp-action="DisputeList">@p.DisputeCount dispute(s)</a>
-                                            </div>
+                                            @if (p.Kind == "KGDCL")
+                                            {
+                                                <div class="small">
+                                                    <a asp-controller="KGDCL" asp-action="CollectionList" asp-route-pending="true">@p.PendingCount pending</a>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="small">
+                                                    <a asp-controller="BREB" asp-action="UnsuccessfulList">@p.PendingCount waiting/pending</a>
+                                                </div>
+                                                <div class="small">
+                                                    <a asp-controller="BREB" asp-action="DisputeList">@p.DisputeCount dispute(s)</a>
+                                                </div>
+                                            }
                                             @if (p.FailedTodayCount > 0)
                                             {
                                                 <div class="small text-muted">@p.FailedTodayCount failed today</div>

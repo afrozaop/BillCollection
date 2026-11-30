@@ -1,0 +1,149 @@
+@model BillCollection.ViewModels.KGDCL.KGDCLCollectionListViewModel
+
+@{
+    ViewData["Title"] = "KGDCL Collection List";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="container-fluid mt-4">
+
+    @if (Model.OnlyPending)
+    {
+        <h2>KGDCL Pending Payments</h2>
+        <p class="text-muted">
+            Payments for which KGDCL gave no answer at the time (every day). Nothing else can be collected from these customers until each one is settled:
+            <strong>Check with KGDCL</strong> asks KGDCL whether it booked the payment; <strong>Mark Failed</strong> is possible only when KGDCL has no record of it.
+        </p>
+    }
+    else
+    {
+        <h2>KGDCL Collection List</h2>
+        <p class="text-muted">All collections of the selected day (today by default).</p>
+    }
+    <hr />
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success">@TempData["Success"]</div>
+    }
+    @if (TempData["Warning"] != null)
+    {
+        <div class="alert alert-warning">@TempData["Warning"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger">@TempData["Error"]</div>
+    }
+
+    @if (Model.IsMockMode)
+    {
+        <div class="alert alert-warning"><strong>TEST MODE</strong> - no call was made to KGDCL.</div>
+    }
+
+    @if (!Model.OnlyPending)
+    {
+    <form method="get" asp-action="CollectionList" class="row g-2 align-items-end mb-3">
+        <div class="col-auto">
+            <label class="form-label" for="date">Collection Date</label>
+            <input type="date" id="date" name="date" class="form-control" value="@Model.Date.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Show</button>
+            <a asp-action="CollectionList" class="btn btn-outline-secondary">Today</a>
+        </div>
+    </form>
+    }
+    else
+    {
+        <p><a asp-action="CollectionList" class="btn btn-outline-secondary btn-sm">Today's collection list</a></p>
+    }
+
+    @if (Model.Items.Any())
+    {
+        <div class="alert alert-secondary py-2">
+            Successful: <strong>@Model.SuccessCount</strong> bill(s), Amount <strong>@Model.SuccessAmount.ToString("N2", inv)</strong>
+            @if (Model.PendingCount > 0)
+            {
+                <span class="ms-3 text-danger fw-bold">@Model.PendingCount payment(s) without confirmation from KGDCL - check with KGDCL before collecting again.</span>
+            }
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-bordered table-striped align-middle" data-client-table>
+                <thead class="table-dark">
+                    <tr>
+                        <th>#</th>
+                        <th>Transaction ID</th>
+                        <th>Customer Code</th>
+                        <th>Customer Name</th>
+                        <th>Mobile No</th>
+                        <th>Type</th>
+                        <th>Pay Mode</th>
+                        <th class="text-end">Amount</th>
+                        <th>Status</th>
+                        <th>Message</th>
+                        <th>Date &amp; Time</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>@item.Id</td>
+                            <td>@item.TransactionID</td>
+                            <td>@item.CustomerCode</td>
+                            <td>@item.CustomerName</td>
+                            <td>@item.CustomerMobile</td>
+                            <td>@item.BillType</td>
+                            <td>@item.PaymentType</td>
+                            <td class="text-end">@item.TotalCollection.ToString("N2", inv)</td>
+                            <td>
+                                @if (item.TxnStatus == "Success")
+                                {
+                                    <span class="badge bg-success">Success</span>
+                                }
+                                else if (item.TxnStatus == "Pending")
+                                {
+                                    <span class="badge bg-warning text-dark">Pending</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">@item.TxnStatus</span>
+                                }
+                            </td>
+                            <td class="small">@item.ResMessage</td>
+                            <td>@item.BillCreatedOn.ToString("dd-MMM-yyyy hh:mm tt", inv)</td>
+                            <td class="text-nowrap">
+                                @if (item.TxnStatus == "Pending")
+                                {
+                                    <form asp-action="CheckPending" method="post" class="d-inline">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <input type="hidden" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+                                        <input type="hidden" name="pending" value="@(Model.OnlyPending ? "true" : "false")" />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Check with KGDCL</button>
+                                    </form>
+                                    <form asp-action="MarkPendingFailed" method="post" class="d-inline"
+                                          onsubmit="return confirm('KGDCL will be asked once more. ONLY if it has no record of this payment, it is marked Failed and the customer can be collected again.\n\nIf the customer already paid you in cash, that cash is still with you. Continue?');">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <input type="hidden" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+                                        <input type="hidden" name="pending" value="@(Model.OnlyPending ? "true" : "false")" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Mark Failed</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <partial name="~/Views/BREB/_ClientTable.cshtml" />
+    }
+    else
+    {
+        <div class="alert alert-info">@(Model.OnlyPending ? "No pending payments." : "No transactions found for this date.")</div>
+    }
+
+    <a asp-controller="KGDCL" asp-action="Index" class="btn btn-secondary">Back to KGDCL</a>
+</div>

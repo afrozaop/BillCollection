@@ -294,12 +294,23 @@
                         providerCode.Contains("BREB") ||
                         providerName.Contains("BREB");
 
+                        var isKgdcl =
+                        providerCode.Contains("KGDCL") ||
+                        providerCode.Contains("KARNAPHULI") ||
+                        providerName.Contains("KGDCL", StringComparison.OrdinalIgnoreCase) ||
+                        providerName.Contains("KARNAPHULI", StringComparison.OrdinalIgnoreCase);
+
                         var isProviderActive =
-                        isBreb &&
+                        (isBreb &&
                         string.Equals(
                         currentController,
                         "BREB",
-                        StringComparison.OrdinalIgnoreCase);
+                        StringComparison.OrdinalIgnoreCase)) ||
+                        (isKgdcl &&
+                        string.Equals(
+                        currentController,
+                        "KGDCL",
+                        StringComparison.OrdinalIgnoreCase));
 
                         var collapseId =
                         "branchProviderMenu" + item.ProviderId;
@@ -351,6 +362,26 @@
                                        asp-controller="BREB"
                                        asp-action="ReconcileReport">
                                         Reconcile Report
+                                    </a>
+                                }
+                                else if (isKgdcl)
+                                {
+                                    <a class="nav-link @(currentController == "KGDCL" && currentAction == "BillCollection" ? "active" : "")"
+                                       asp-controller="KGDCL"
+                                       asp-action="BillCollection">
+                                        Bill Collection
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "KGDCL" && currentAction == "CollectionList" ? "active" : "")"
+                                       asp-controller="KGDCL"
+                                       asp-action="CollectionList">
+                                        Collection List
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "KGDCL" && currentAction == "PendingCheques" ? "active" : "")"
+                                       asp-controller="KGDCL"
+                                       asp-action="PendingCheques">
+                                        Pending Cheques
                                     </a>
                                 }
                                 else
@@ -458,6 +489,26 @@
 
                                         <i class="bi bi-table me-2"></i>
                                         Summary Report
+
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "Admin" &&
+                                                            currentAction == "BREBApiPassword" ? "active" : "")"
+                                       asp-controller="Admin"
+                                       asp-action="BREBApiPassword">
+
+                                        <i class="bi bi-key me-2"></i>
+                                        API Password
+
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "Admin" &&
+                                                            currentAction == "BREBConnectionCheck" ? "active" : "")"
+                                       asp-controller="Admin"
+                                       asp-action="BREBConnectionCheck">
+
+                                        <i class="bi bi-activity me-2"></i>
+                                        Connection Check
 
                                     </a>
 

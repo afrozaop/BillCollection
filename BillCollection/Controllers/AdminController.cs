@@ -4,6 +4,7 @@ using BillCollection.Models.ViewModels;
 using BillCollection.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using BillCollection.ViewModels.BREB;   
@@ -16,15 +17,24 @@ namespace BillCollection.Controllers
         private readonly ApplicationDbContext _context;
         private readonly IAdminService _adminService;
         private readonly IAccountService _accountService;
+        private readonly IBREBPasswordService _brebPasswordService;
+        private readonly IBREBDiagnosticsService _brebDiagnostics;
+        private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
 
         public AdminController(
             ApplicationDbContext context,
             IAdminService adminService,
-            IAccountService accountService)
+            IAccountService accountService,
+            IBREBPasswordService brebPasswordService,
+            IBREBDiagnosticsService brebDiagnostics,
+            Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
         {
             _context = context;
             _adminService = adminService;
             _accountService = accountService;
+            _brebPasswordService = brebPasswordService;
+            _brebDiagnostics = brebDiagnostics;
+            _cache = cache;
         }
 
         // =========================================================
@@ -789,6 +799,152 @@ namespace BillCollection.Controllers
                 bytes,
                 "text/csv",
                 $"BREB_Summary_{start:yyyyMMdd}_{end:yyyyMMdd}.csv");
+        }
+
+
+        // =========================================================
+        // BREB API PASSWORD (ICBS /authenticate/changepassword)
+        // =========================================================
+
+        [HttpGet]
+        public IActionResult BREBApiPassword()
+        {
+            return View(_brebPasswordService.GetStatus());
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BREBApiPasswordChange(
+            string newPassword,
+            string confirmPassword,
+            CancellationToken cancellationToken)
+        {
+            if (newPassword != confirmPassword)
+            {
+                TempData["Error"] = "The two passwords do not match.";
+                return RedirectToAction(nameof(BREBApiPassword));
+            }
+
+            ShowPasswordResult(
+                await _brebPasswordService.ChangeAtBrebAsync(
+                    newPassword, User.Identity?.Name, cancellationToken));
+
+            return RedirectToAction(nameof(BREBApiPassword));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult BREBApiPasswordStore(
+            string newPassword,
+            string confirmPassword)
+        {
+            if (newPassword != confirmPassword)
+            {
+                TempData["Error"] = "The two passwords do not match.";
+                return RedirectToAction(nameof(BREBApiPassword));
+            }
+
+            ShowPasswordResult(
+                _brebPasswordService.StoreOnly(newPassword, User.Identity?.Name));
+
+            return RedirectToAction(nameof(BREBApiPassword));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BREBApiConnectionTest(
+            CancellationToken cancellationToken)
+        {
+            ShowPasswordResult(
+                await _brebPasswordService.TestConnectionAsync(cancellationToken));
+
+            return RedirectToAction(nameof(BREBApiPassword));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult BREBApiPasswordClear()
+        {
+            ShowPasswordResult(_brebPasswordService.UseAppSettingsPassword());
+
+            return RedirectToAction(nameof(BREBApiPassword));
+        }
+
+        private void ShowPasswordResult(BillCollection.Models.BREB.BREBPasswordResult result)
+        {
+            if (!result.Success)
+            {
+                TempData["Error"] = result.Message;
+            }
+            else if (!result.SavedLocally)
+            {
+                TempData["Warning"] = result.Message;
+            }
+            else
+            {
+                TempData["Success"] = result.Message;
+            }
+        }
+
+
+        // =========================================================
+        // BREB CONNECTION CHECK (read-only conformance probe)
+        // =========================================================
+
+        private string DiagnosticsCacheKey => "breb-connection-check:" + User.Identity?.Name;
+
+        private BillCollection.Models.BREB.BREBDiagnosticsPageViewModel DiagnosticsPage(
+            BillCollection.Models.BREB.BREBDiagnosticsInput input,
+            BillCollection.Models.BREB.BREBDiagnosticsReport? report)
+        {
+            var status = _brebPasswordService.GetStatus();
+
+            return new BillCollection.Models.BREB.BREBDiagnosticsPageViewModel
+            {
+                Input = input,
+                Report = report,
+                UseMock = status.UseMock,
+                BaseUrl = status.BaseUrl
+            };
+        }
+
+        [HttpGet]
+        public IActionResult BREBConnectionCheck()
+        {
+            _cache.TryGetValue(DiagnosticsCacheKey, out BillCollection.Models.BREB.BREBDiagnosticsReport? last);
+
+            return View(DiagnosticsPage(new BillCollection.Models.BREB.BREBDiagnosticsInput(), last));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BREBConnectionCheck(
+            BillCollection.Models.BREB.BREBDiagnosticsInput input,
+            CancellationToken cancellationToken)
+        {
+            input.PayerId = User.Identity?.Name;
+
+            var report = await _brebDiagnostics.RunAsync(input, cancellationToken);
+
+            _cache.Set(DiagnosticsCacheKey, report, TimeSpan.FromHours(2));
+
+            return View(DiagnosticsPage(input, report));
+        }
+
+        [HttpGet]
+        public IActionResult BREBConnectionCheckReport()
+        {
+            if (!_cache.TryGetValue(DiagnosticsCacheKey, out BillCollection.Models.BREB.BREBDiagnosticsReport? report) || report == null)
+            {
+                TempData["Error"] = "There is no report to download yet. Run the checks first.";
+                return RedirectToAction(nameof(BREBConnectionCheck));
+            }
+
+            var bytes = new System.Text.UTF8Encoding(true).GetPreamble()
+                .Concat(System.Text.Encoding.UTF8.GetBytes(_brebDiagnostics.ToText(report)))
+                .ToArray();
+
+            return File(bytes, "text/plain", $"BREB_connection_check_{report.RanOn:yyyyMMdd_HHmm}.txt");
         }
 
     }

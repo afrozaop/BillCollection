@@ -3,13 +3,16 @@ using BillCollection.Models.BREB;
 using BillCollection.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.DataProtection;
 
 var url = args.Length > 0 ? args[0] : "http://localhost:5099";
 var admin = new HttpClient { BaseAddress = new Uri(url) };
 async Task<string> State() => await admin.GetStringAsync("/_mock/state");
 async Task<string> Admin(string path) => await (await admin.PostAsync(path, null)).Content.ReadAsStringAsync();
 
+var capturedLogs = new List<string>();
 int pass = 0, fail = 0;
 void Check(string name, bool ok, string? detail = null)
 {
@@ -17,18 +20,27 @@ void Check(string name, bool ok, string? detail = null)
     Console.WriteLine($"  [{(ok ? "PASS" : "FAIL")}] {name}" + (ok || detail == null ? "" : $"   <-- {detail}"));
 }
 
-ServiceProvider Build(BREBOptions o, int timeoutSec = 3)
+ServiceProvider Build(BREBOptions o, int timeoutSec = 3, string? credDir = null)
 {
+    credDir ??= Path.Combine(Path.GetTempPath(), "harness-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(credDir);
+    o.CredentialStorePath ??= Path.Combine(credDir, "c.json");
+
     var sc = new ServiceCollection();
-    sc.AddLogging(b => b.SetMinimumLevel(LogLevel.Error));
+    sc.AddLogging(b => b.SetMinimumLevel(LogLevel.Information).AddProvider(new CaptureProvider(capturedLogs)));
     sc.AddSingleton<IOptions<BREBOptions>>(Options.Create(o));
+    sc.AddSingleton<IHostEnvironment>(new FakeEnv { ContentRootPath = credDir });
+    sc.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(credDir, "keys")));
     sc.AddHttpClient("BREB", c =>
     {
         c.BaseAddress = new Uri(o.BaseUrl.TrimEnd('/') + "/");
         c.Timeout = TimeSpan.FromSeconds(timeoutSec);
     });
+    sc.AddSingleton<IBREBCredentialStore, BREBCredentialStore>();
     sc.AddSingleton<IBREBTokenProvider, BREBTokenProvider>();
     sc.AddScoped<IBREBApiClient, BREBApiClient>();
+    sc.AddScoped<IBREBPasswordService, BREBPasswordService>();
+    sc.AddScoped<IBREBDiagnosticsService, BREBDiagnosticsService>();
     return sc.BuildServiceProvider();
 }
 
@@ -207,5 +219,120 @@ var q200 = await Api().BillingInfoAsync(Bill("9999999999999"));
 Check("server that answers HTTP 200 for everything: code still read from body", q200.Status == 404 && q200.HasError("404.1"), q200.ErrorText);
 await Admin("/_mock/config?alwaysHttp200=false");
 
+// ------------------------------------------------------------------ 7. changing the API password
+Console.WriteLine("\n7. Changing the BREB API password (real client + password service + simulator)");
+await Admin("/_mock/reset");
+var cred7 = Path.Combine(Path.GetTempPath(), "pw7-" + Guid.NewGuid().ToString("N"));
+var o7 = new BREBOptions { BaseUrl = url, ApiKey = "MOCK-API-KEY", Username = "bkb_mock", Password = "mock-pass-123", UseMock = false };
+var sp7 = Build(o7, 3, cred7);
+IBREBPasswordService Pw() => sp7.CreateScope().ServiceProvider.GetRequiredService<IBREBPasswordService>();
+IBREBApiClient Api7() => sp7.CreateScope().ServiceProvider.GetRequiredService<IBREBApiClient>();
+var store7 = sp7.GetRequiredService<IBREBCredentialStore>();
+var tokens7 = sp7.GetRequiredService<IBREBTokenProvider>();
+int ChangeCalls() { lock (capturedLogs) return capturedLogs.Count(l => l.Contains("BREB >> authenticate/changepassword")); }
+
+var c1 = await Pw().ChangeAtBrebAsync("Brand-New-Pass-77", "admin");
+Check("password changed at BREB and stored on the server", c1.Success && c1.BrebChanged && c1.SavedLocally && store7.GetPassword() == "Brand-New-Pass-77", c1.Message);
+var afterChange = await Api7().BillingInfoAsync(Bill("1010032036503"));
+Check("the next API call logs in again with the NEW password and works", afterChange.IsSuccess, afterChange.ErrorText);
+Check("...which was a full login (login counter 2)", (await State()).Contains("\"authCount\":2"), await State());
+
+var oldPw = Build(new BREBOptions { BaseUrl = url, ApiKey = "MOCK-API-KEY", Username = "bkb_mock", Password = "mock-pass-123" }, 3);
+try { await oldPw.CreateScope().ServiceProvider.GetRequiredService<IBREBApiClient>().BillingInfoAsync(Bill("1010032036503")); Check("the OLD password no longer works", false); }
+catch (BREBApiException ex) { Check("the OLD password is refused by BREB", ex.Message.Contains("Username or password is invalid"), ex.Message); }
+
+var restart = Build(new BREBOptions { BaseUrl = url, ApiKey = "MOCK-API-KEY", Username = "bkb_mock", Password = "mock-pass-123" }, 3, cred7);
+var afterRestart = await restart.CreateScope().ServiceProvider.GetRequiredService<IBREBApiClient>().BillingInfoAsync(Bill("1010032036503"));
+Check("after an application restart the stored password is used (appsettings still holds the old one)", afterRestart.IsSuccess, afterRestart.ErrorText);
+
+// valid token, but the stored "current" password is wrong -> BREB answers 401.1 "current password is not valid"; must NOT be sent twice
+await Api7().BillingInfoAsync(Bill("1010032036507"));
+store7.SavePassword("wrong-current-1", "x");
+var before = ChangeCalls();
+var cWrong = await Pw().ChangeAtBrebAsync("Whatever-Pass-88", "admin");
+Check("wrong current password: BREB's reason is shown, nothing changes", !cWrong.Success && cWrong.Message.Contains("current password is not valid"), cWrong.Message);
+Check("...and the request was sent only ONCE (a second wrong attempt could lock the account)", ChangeCalls() - before == 1, (ChangeCalls() - before).ToString());
+store7.SavePassword("Brand-New-Pass-77", "x");
+tokens7.InvalidateAll();
+
+// no answer: BREB processed the change, we never heard
+await Admin("/_mock/fault?endpoint=changepassword&mode=timeout&when=after&delay=8");
+var cTimeout = await Pw().ChangeAtBrebAsync("Timeout-New-Pass-5", "admin");
+Check("time-out: reported as 'MAY have been changed', stored password unchanged", !cTimeout.Success && cTimeout.Message.Contains("MAY have been changed") && store7.GetPassword() == "Brand-New-Pass-77", cTimeout.Message);
+var testBad = await Pw().TestConnectionAsync();
+Check("Test connection now fails: BREB really did change the password", !testBad.Success && testBad.Message.Contains("Username or password is invalid"), testBad.Message);
+Check("Store password only (the new one) ...", Pw().StoreOnly("Timeout-New-Pass-5", "admin").Success);
+var testOk = await Pw().TestConnectionAsync();
+Check("... and Test connection succeeds again - recovery works", testOk.Success, testOk.Message);
+
+await Admin("/_mock/reset");
+var restoredPw = Build(new BREBOptions { BaseUrl = url, ApiKey = "MOCK-API-KEY", Username = "bkb_mock", Password = "mock-pass-123" }, 3);
+Check("/_mock/reset restores the original simulator password", (await restoredPw.CreateScope().ServiceProvider.GetRequiredService<IBREBApiClient>().BillingInfoAsync(Bill("1010032036503"))).IsSuccess);
+
+string[] secrets = { "Brand-New-Pass-77", "Whatever-Pass-88", "wrong-current-1", "Timeout-New-Pass-5", "mock-pass-123" };
+bool leaked; lock (capturedLogs) leaked = capturedLogs.Any(l => secrets.Any(s => l.Contains(s)));
+Check("NO password appears in any log line (" + capturedLogs.Count + " lines checked)", !leaked, leaked ? capturedLogs.First(l => secrets.Any(s => l.Contains(s))) : null);
+Check("the change request is logged with a hidden body", capturedLogs.Any(l => l.Contains("BREB >> authenticate/changepassword <hidden>")));
+try { Directory.Delete(cred7, true); } catch { }
+
+// ------------------------------------------------------------------ 8. connection check (read-only probe)
+Console.WriteLine("\n8. Connection check (read-only probe against the simulator)");
+await Admin("/_mock/reset");
+var o8 = new BREBOptions { BaseUrl = url, ApiKey = "MOCK-API-KEY", Username = "bkb_mock", Password = "mock-pass-123", UseMock = false, PayerTypeId = 6 };
+var sp8 = Build(o8, 3);
+IBREBDiagnosticsService Diag() => sp8.CreateScope().ServiceProvider.GetRequiredService<IBREBDiagnosticsService>();
+
+var rep = await Diag().RunAsync(new BREBDiagnosticsInput { TestSmsAccountNo = "1010032036503", BranchRoutingNo = "090123456", PayerId = "admin" });
+Check("12 checks ran", rep.Checks.Count == 12, rep.Checks.Count.ToString());
+Check("none failed against the simulator (it follows the specification)", rep.Failed == 0, string.Join(" | ", rep.Checks.Where(c => c.Verdict == BREBCheckVerdict.Fail).Select(c => c.Name + ": " + c.Actual)));
+Check("login, refresh-token renewal, 404.1, 400.1, 401 are all PASS", rep.Checks.Take(5).All(c => c.Verdict == BREBCheckVerdict.Pass), string.Join(",", rep.Checks.Take(5).Select(c => c.Verdict)));
+Check("valid bill is checked field by field and PASSes", rep.Checks.Single(c => c.Name.StartsWith("6.")).Verdict == BREBCheckVerdict.Pass, rep.Checks.Single(c => c.Name.StartsWith("6.")).Actual);
+Check("check 7 reports what the second query did (INFO)", rep.Checks.Single(c => c.Name.StartsWith("7.")).Verdict == BREBCheckVerdict.Info && rep.Checks.Single(c => c.Name.StartsWith("7.")).Actual.Contains("Same RefNo"));
+Check("payment status of the queried bill is \"10\" (PASS)", rep.Checks.Single(c => c.Name.StartsWith("8.")).Verdict == BREBCheckVerdict.Pass);
+Check("reports and unknown-RefNo checks PASS", rep.Checks.Where(c => c.Name.StartsWith("9.") || c.Name.StartsWith("10.") || c.Name.StartsWith("11.") || c.Name.StartsWith("12.")).All(c => c.Verdict == BREBCheckVerdict.Pass));
+var tok8 = await sp8.GetRequiredService<IBREBTokenProvider>().GetAccessTokenAsync();
+var text8 = Diag().ToText(rep);
+Check("the text report contains neither the password nor a token", !text8.Contains("mock-pass-123") && !text8.Contains(tok8) && text8.Contains("[PASS]") && text8.Contains("no password and no token"));
+
+var repNone = await Diag().RunAsync(new BREBDiagnosticsInput());
+Check("without routing number / test account: bill checks are SKIPPED, nothing fails", repNone.Skipped == 5 && repNone.Failed == 0, $"skipped {repNone.Skipped}, failed {repNone.Failed}");
+
+await Admin("/_mock/fault?endpoint=billinginfo&mode=garbage&when=before");
+var repFault = await Diag().RunAsync(new BREBDiagnosticsInput { BranchRoutingNo = "090123456", PayerId = "admin" });
+Check("an HTML error page in one check = that check FAILs, the others still run", repFault.Failed == 1 && repFault.Checks.Count == 12 && repFault.Checks.Single(c => c.Name.StartsWith("3.")).Verdict == BREBCheckVerdict.Fail, $"failed {repFault.Failed}");
+
+var wrong = Build(new BREBOptions { BaseUrl = url, ApiKey = "MOCK-API-KEY", Username = "bkb_mock", Password = "wrong-password-1", UseMock = false, PayerTypeId = 6 }, 3);
+var repWrong = await wrong.CreateScope().ServiceProvider.GetRequiredService<IBREBDiagnosticsService>().RunAsync(new BREBDiagnosticsInput { BranchRoutingNo = "090123456", PayerId = "admin" });
+Check("wrong password: report is produced, login check FAILs with BREB's reason, no crash",
+      repWrong.Checks.Count == 12 && repWrong.Checks[0].Verdict == BREBCheckVerdict.Fail && repWrong.Checks[0].Actual.Contains("Username or password is invalid"), repWrong.Checks[0].Actual);
+
+var mockRep = await Build(new BREBOptions { BaseUrl = url, UseMock = true }, 3).CreateScope().ServiceProvider.GetRequiredService<IBREBDiagnosticsService>().RunAsync(new BREBDiagnosticsInput());
+Check("test mode (UseMock): one SKIPPED line, nothing is sent", mockRep.Checks.Count == 1 && mockRep.Checks[0].Verdict == BREBCheckVerdict.Skipped);
+await Admin("/_mock/reset");
+
 Console.WriteLine($"\n==== {pass} passed, {fail} failed ====");
 return fail == 0 ? 0 : 1;
+
+class CaptureProvider : ILoggerProvider
+{
+    private readonly List<string> _sink;
+    public CaptureProvider(List<string> sink) { _sink = sink; }
+    public ILogger CreateLogger(string category) => new L(_sink);
+    public void Dispose() { }
+    class L : ILogger
+    {
+        private readonly List<string> _s; public L(List<string> s) { _s = s; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel l) => true;
+        public void Log<TState>(LogLevel l, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> f)
+        { lock (_s) _s.Add(f(state, ex) + (ex?.ToString() ?? "")); }
+    }
+}
+class FakeEnv : IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = "Development";
+    public string ApplicationName { get; set; } = "harness";
+    public string ContentRootPath { get; set; } = "";
+    public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
+}
+
