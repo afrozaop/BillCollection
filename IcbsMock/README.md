@@ -243,3 +243,21 @@ How the application works with them: a cheque is **taken** (Pay Mode CQ / CC / P
 3. Metered with AIT: `2003IN-100296` CQ, `2003IN-100297` CC (cheque + chalan), `2003IN-100298` PC (cheque + pay order).
 4. **KGDCL refuses** the cleared cheque (the bill was paid meanwhile, for example by cash at another bank): the cheque stays held, read the message, cancel it.
 5. **No answer** when it clears: `.../_mock/kgdcl/fault?endpoint=pay&mode=timeout&when=after&delay=70` -> the reconcile confirms it; `...when=before...` -> a Pending PAYMENT (settle it with Check with KGDCL) and the cheque is Cleared.
+
+## KGDCL: more test data (added)
+
+Open `http://localhost:5099/_mock/kgdcl/customers` to see EVERY KGDCL test customer in one readable page
+(filter: `?type=nm`, `?type=mm`, `?type=mp`, `?type=dn`). `/_mock/reset` brings all data back to the start.
+
+| Type | Codes | What is inside |
+|---|---|---|
+| Non-metered NM | 2001NM-200001 .. 200060 (mobile 0172220 + 4 digit number, e.g. 01722200007) | every 10th has NO dues; some decimal amounts, surcharge, govt |
+| NM edge cases | 2001NM-300001 .. 300013 (mobile 0173330 + 4 digits) | O'Neil & Sons <..>, Bangla name, very long name, 1 Tk, paisa (1250.05), 12,500,000 Tk, govt, surcharge, no dues x2, several months, two customers with one mobile |
+| Metered MM | 2003IN-200001 .. 200030 (mobile 0174440 + 4 digits) | 1 to 4 unpaid months each, oldest first |
+| MM edge cases | 2003IN-300001 .. 300004 (mobile 0175550 + 4 digits) | decimal bill, 12 months, all paid, big bill 250,000+ for Chalan / Pay Order with AIT |
+| Installment MP | 2001CN-200001 .. 200020 (mobile 0175550 + 4 digits) | 1 to 6 installments, last one with surcharge on every 4th |
+| MP edge cases | 2001CN-300001, 300002 (mobile 01766600001/2) | decimal, all paid |
+| Demand note DN | 2001CM-200001 .. 200020 (mobile 0177770 + 4 digits) | 1 to 4 notes each, codes DN300001 ... |
+| DN edge cases | 2001CM-300001, 300002 (mobile 01788800001/2) | quotes + ampersand in details (DN900001), all paid |
+
+The first customers (2001NM-117895, 100002 ... 100011, 2003IN-100296 ..., 2001CN-100819 ..., 2001CM-100770 ...) are unchanged.

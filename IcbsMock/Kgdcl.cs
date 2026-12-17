@@ -131,9 +131,97 @@ static class KgdclMock
                 new() { Code = "2001CM-100771", Mobile = "01819393634", Name = "ANWAR TEXTILE", Notes = { new() { Code = "DN200001", Details = "Security Deposit", Amount = 500m } } },
             };
 
+            AddBulkData(C, B, months, last, year);
+
             pays = new List<Pay>();
             faults = new Dictionary<string, KFault>();
         }
+    }
+
+    // ------------------------------------------------------------------ extra test data (additive: the first customers above never change)
+    static void AddBulkData(Func<string, string, string, string, string, decimal, decimal, string, Cust> C, Func<int, decimal, decimal, decimal, MBill> B,
+                            string months, string last, int year)
+    {
+        string[] first = { "ABDUR", "NASIR", "SHAHIN", "RUMANA", "TAHMINA", "KAMAL", "HELAL", "MONIR", "RAFIQ", "SUMON", "JAHID", "NAZMA", "FATEMA", "ARIF", "BELAL", "SAJIB", "MIZAN", "RINA", "SELIM", "TANVIR" };
+        string[] last2 = { "UDDIN", "AHMED", "KHAN", "BEGUM", "AKTER", "HOSSAIN", "ISLAM", "RAHMAN", "MIA", "SARKER", "CHOWDHURY", "KHATUN", "DAS", "BARUA", "SIKDER" };
+        string[] cats = { "Domestic", "Commercial", "Industrial", "Domestic", "Domestic" };
+        string[] zones = { "Zone-01", "Zone-02", "Zone-03", "Zone-04" };
+
+        // 60 generated non-metered customers: 2001NM-200001 .. 200060
+        for (int i = 1; i <= 60; i++)
+        {
+            string name = first[i % first.Length] + " " + last2[(i * 7) % last2.Length];
+            decimal total = i % 10 == 0 ? 0m                         // every 10th: no dues
+                          : i % 7 == 0 ? 1000m + i * 13.25m          // decimal amounts
+                          : i % 5 == 0 ? 250m * i                    // big round amounts
+                          : 400m + i * 10m;
+            decimal sur = (i % 6 == 0 && total > 0) ? Math.Round(total * 0.05m, 2) : 0m;
+            string govt = i % 9 == 0 ? "Yes" : "No";
+            customers.Add(C($"2001NM-{200000 + i}", $"0172220{i:0000}", name, cats[i % cats.Length], zones[i % zones.Length], total, sur, govt));
+        }
+
+        // edge cases: names / amounts that break forms, JSON, SQL or JS if not escaped
+        customers.Add(C("2001NM-300001", "01733300001", "O'NEIL & SONS (GAS) <TRADERS>",           "Commercial", "Zone-01", 1500m,       0m,  "No"));   // apostrophe, ampersand, <>
+        customers.Add(C("2001NM-300002", "01733300002", "মোঃ আব্দুর রহিম",                          "Domestic",   "Zone-02", 950m,        0m,  "No"));   // Bangla name
+        customers.Add(C("2001NM-300003", "01733300003", "VERY LONG NAME " + new string('X', 20) + " INTERNATIONAL GAS DISTRIBUTION AND CONVERSION COMPANY LIMITED", "Industrial", "Zone-03", 99999.99m, 0m, "No"));
+        customers.Add(C("2001NM-300004", "01733300004", "ONE TAKA CUSTOMER",                         "Domestic",   "Zone-01", 1m,          0m,  "No"));   // smallest amount
+        customers.Add(C("2001NM-300005", "01733300005", "PAISA CUSTOMER",                          "Domestic",   "Zone-01", 1250.05m,    0m,  "No"));   // paisa
+        customers.Add(C("2001NM-300006", "01733300006", "BIG INDUSTRY LTD",                        "Industrial", "Zone-04", 12500000m,   125000m, "No")); // very large
+        customers.Add(C("2001NM-300007", "01733300007", "GOVT. HEALTH COMPLEX",                    "Domestic",   "Zone-02", 45000m,      0m,  "Yes"));  // govt
+        customers.Add(C("2001NM-300008", "01733300008", "SURCHARGE ONLY LATE PAYER",               "Commercial", "Zone-03", 3300m,       300m, "No"));  // surcharge inside total
+        customers.Add(C("2001NM-300009", "01733300009", "NO DUES ADVANCE ONE",                     "Domestic",   "Zone-01", 0m,          0m,  "No"));
+        customers.Add(C("2001NM-300010", "01733300010", "NO DUES ADVANCE TWO",                     "Commercial", "Zone-02", 0m,          0m,  "No"));
+        customers.Add(C("2001NM-300011", "01733300011", "MULTI-MONTH DUES",                        "Domestic",   "Zone-01", 4500m,       0m,  "No"));
+        customers.Last().BillingMonths = "Jul-" + year + ", Aug-" + year + ", Sep-" + year;                                                   // several months in one bill
+        customers.Add(C("2001NM-300012", "01733300012", "SAME MOBILE ONE",                         "Domestic",   "Zone-01", 600m,        0m,  "No"));
+        customers.Add(C("2001NM-300013", "01733300012", "SAME MOBILE TWO",                         "Domestic",   "Zone-01", 650m,        0m,  "No"));   // two customers, one mobile
+
+        // 30 generated metered customers: 2003IN-200001 .. 200030 (1 to 4 unpaid months, oldest first)
+        for (int i = 1; i <= 30; i++)
+        {
+            var mc = new MCust { Code = $"2003IN-{200000 + i}", Mobile = $"0174440{i:0000}", Name = (i % 4 == 0 ? "A&B " : "") + first[(i * 3) % first.Length] + " INDUSTRIES" };
+            int n = 1 + (i % 4);
+            for (int m = 0; m < n; m++)
+                mc.Bills.Add(B(3 + m, 20000m + i * 1000m + m * 500m, (m == 0 && i % 3 == 0) ? 500m : 0m, 500m));
+            metered.Add(mc);
+        }
+        // metered edge cases
+        metered.Add(new MCust { Code = "2003IN-300001", Mobile = "01755500001", Name = "METERED DECIMAL", Bills = { B(9, 12345.67m, 123.45m, 250.50m) } });
+        metered.Add(new MCust { Code = "2003IN-300002", Mobile = "01755500002", Name = "METERED TWELVE MONTHS",
+                                Bills = { B(1, 10000m, 0m, 100m), B(2, 10000m, 0m, 100m), B(3, 10000m, 0m, 100m), B(4, 10000m, 0m, 100m), B(5, 10000m, 0m, 100m), B(6, 10000m, 0m, 100m),
+                                          B(7, 10000m, 0m, 100m), B(8, 10000m, 0m, 100m), B(9, 10000m, 0m, 100m), B(10, 10000m, 0m, 100m), B(11, 10000m, 0m, 100m), B(12, 10000m, 0m, 100m) } });
+        metered.Add(new MCust { Code = "2003IN-300003", Mobile = "01755500003", Name = "METERED ALL PAID",
+                                Bills = { new MBill { Year = year, Month = 4, Gas = 5000m, Meter = 100m, Paid = true } } });                   // no dues
+        metered.Add(new MCust { Code = "2003IN-300004", Mobile = "01755500004", Name = "METERED BIG (CHALAN / PAY ORDER + AIT)",
+                                Bills = { B(10, 250000m, 0m, 1000m), B(11, 260000m, 2500m, 1000m) } });
+
+        // 20 generated installment customers: 2001CN-200001 .. 200020 (1 to 6 installments)
+        for (int i = 1; i <= 20; i++)
+        {
+            var pc = new PCust { Code = $"2001CN-{200000 + i}", Mobile = $"0175550{i:0000}", Name = (i % 5 == 0 ? "S. M. & BROTHERS " : "") + "CNG STATION " + i };
+            int n = 1 + (i % 6);
+            for (int k = 1; k <= n; k++)
+                pc.Items.Add(new Inst { No = k, Amount = 25000m + i * 1000m, Surcharge = (k == n && i % 4 == 0) ? 150m : 0m });
+            partial.Add(pc);
+        }
+        partial.Add(new PCust { Code = "2001CN-300001", Mobile = "01766600001", Name = "INSTALLMENT DECIMAL", Items = { new Inst { No = 1, Amount = 12345.50m }, new Inst { No = 2, Amount = 12345.50m, Surcharge = 45.25m } } });
+        partial.Add(new PCust { Code = "2001CN-300002", Mobile = "01766600002", Name = "INSTALLMENT ALL PAID", Items = { new Inst { No = 1, Amount = 5000m, Paid = true } } });
+
+        // 20 generated demand-note customers: 2001CM-200001 .. 200020 (1 to 4 notes each, unique DN codes)
+        string[] reasons = { "Disconnection Fee", "Reconnection Fee", "Security Deposit", "Meter Rent", "Line Shifting Charge", "Penalty Bill, Unregistered Gas", "Re-measurement Fee" };
+        int dn = 300000;
+        for (int i = 1; i <= 20; i++)
+        {
+            var dc = new DCust { Code = $"2001CM-{200000 + i}", Mobile = $"0177770{i:0000}", Name = first[i % first.Length] + " " + last2[(i * 5) % last2.Length] };
+            int n = 1 + (i % 4);
+            for (int k = 0; k < n; k++)
+                dc.Notes.Add(new DNote { Code = "DN" + (++dn), Details = reasons[(i + k) % reasons.Length], Amount = 300m + 125.5m * ((i + k) % 8) });
+            demandCustomers.Add(dc);
+        }
+        demandCustomers.Add(new DCust { Code = "2001CM-300001", Mobile = "01788800001", Name = "O'BRIEN & CO.",
+                                        Notes = { new DNote { Code = "DN900001", Details = "Fee, \"Special\" Connection & Re-line", Amount = 7500.75m } } });   // quotes / ampersand in details
+        demandCustomers.Add(new DCust { Code = "2001CM-300002", Mobile = "01788800002", Name = "DEMAND ALL PAID",
+                                        Notes = { new DNote { Code = "DN900002", Details = "Already Paid", Amount = 1000m, Paid = true } } });
     }
 
     // ------------------------------------------------------------------ answers in the two styles
@@ -525,6 +613,10 @@ static class KgdclMock
         Console.WriteLine("   Metered     2003IN-100298 / 01711100298  (June 50,500 + July 40,500: for Chalan / Pay Order with AIT)");
         Console.WriteLine("   Installment 2001CN-100819 / 01919361266  (3 installments)    2001CN-100820 / 01919361267  (1)");
         Console.WriteLine("   Demand note 2001CM-100770 / 01819393633  DN112250 (1400), DN112251 (900)    2001CM-100771 / 01819393634  DN200001 (500)");
+        Console.WriteLine("   MORE DATA   NM 2001NM-200001..200060 (every 10th: no dues) + edge cases 2001NM-3000xx (O'Neil &, Bangla, long name, 1 Tk, paisa, 12.5M, govt, surcharge, same mobile)");
+        Console.WriteLine("               MM 2003IN-200001..200030 (1-4 months) + 2003IN-3000xx (decimal, 12 months, no dues, big)    MP 2001CN-200001..200020 (1-6 inst.) + 2001CN-3000xx");
+        Console.WriteLine("               DN 2001CM-200001..200020 (DN300001.., 1-4 notes) + 2001CM-3000xx (quotes in details, no dues)");
+        Console.WriteLine($"   Full list   : {baseUrl}/_mock/kgdcl/customers      (filter: ?type=nm|mm|mp|dn)");
         Console.WriteLine("   State / faults: /_mock/kgdcl   /_mock/kgdcl/fault");
     }
 
@@ -621,6 +713,58 @@ static class KgdclMock
                     payments = pays.Select(p => new { p.TxId, p.Code, p.Mobile, p.Kind, p.Amount, p.Branch, at = p.At.ToString("yyyy-MM-dd HH:mm:ss") }),
                     armedFaults = faults
                 });
+        });
+
+        // /_mock/kgdcl/customers : readable list of every test customer (HTML), ?type=nm|mm|mp|dn|all
+        app.MapGet("/_mock/kgdcl/customers", (string? type) =>
+        {
+            var t = (type ?? "all").ToLowerInvariant();
+            var sb = new System.Text.StringBuilder();
+            string E(string x) => System.Net.WebUtility.HtmlEncode(x ?? "");
+            sb.Append("<!doctype html><html><head><meta charset='utf-8'><title>KGDCL test customers</title><style>body{font-family:Segoe UI,Arial;margin:20px}table{border-collapse:collapse;margin-bottom:24px}td,th{border:1px solid #bbb;padding:3px 8px;font-size:13px}th{background:#eee}.p{color:#999}.n{color:#b00}</style></head><body>");
+            sb.Append("<h2>KGDCL test customers</h2><p><a href='?type=all'>all</a> | <a href='?type=nm'>non-metered</a> | <a href='?type=mm'>metered</a> | <a href='?type=mp'>installment</a> | <a href='?type=dn'>demand note</a> | <a href='/_mock/kgdcl'>state (json)</a></p>");
+            lock (Gate)
+            {
+                if (t is "all" or "nm")
+                {
+                    sb.Append($"<h3>Non-metered NM ({customers.Count})</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Category</th><th>Total due</th><th>Surcharge</th><th>Govt</th><th>Status</th></tr>");
+                    foreach (var c in customers)
+                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{E(c.Category)}</td><td align=right>{c.Total:N2}</td><td align=right>{c.Surcharge:N2}</td><td>{c.IsGovt}</td><td>{(c.Paid ? "<span class=p>paid</span>" : c.HasDues ? "due" : "<span class=n>no dues</span>")}</td></tr>");
+                    sb.Append("</table>");
+                }
+                if (t is "all" or "mm")
+                {
+                    sb.Append($"<h3>Metered MM ({metered.Count}) - oldest month first</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid months (amount)</th></tr>");
+                    foreach (var c in metered)
+                    {
+                        var un = c.Bills.Where(b => !b.Paid).OrderBy(b => b.Year * 100 + b.Month).Select(b => $"{b.Month}/{b.Year} ({b.Total:N2})").ToList();
+                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class=n>no dues</span>" : E(string.Join(",  ", un)))}</td></tr>");
+                    }
+                    sb.Append("</table>");
+                }
+                if (t is "all" or "mp")
+                {
+                    sb.Append($"<h3>Installment MP ({partial.Count}) - oldest first</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid installments (amount + surcharge)</th></tr>");
+                    foreach (var c in partial)
+                    {
+                        var un = c.Items.Where(i => !i.Paid).OrderBy(i => i.No).Select(i => $"#{i.No} ({i.Amount:N2}{(i.Surcharge > 0 ? " + " + i.Surcharge.ToString("N2") : "")})").ToList();
+                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class=n>no dues</span>" : E(string.Join(",  ", un)))}</td></tr>");
+                    }
+                    sb.Append("</table>");
+                }
+                if (t is "all" or "dn")
+                {
+                    sb.Append($"<h3>Demand notes DN ({demandCustomers.Count})</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid demand notes (code - amount - details)</th></tr>");
+                    foreach (var c in demandCustomers)
+                    {
+                        var un = c.Notes.Where(n => !n.Paid).Select(n => $"{n.Code} - {n.Amount:N2} - {n.Details}").ToList();
+                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class=n>no dues</span>" : string.Join("<br>", un.Select(E)))}</td></tr>");
+                    }
+                    sb.Append("</table>");
+                }
+            }
+            sb.Append("</body></html>");
+            return Results.Content(sb.ToString(), "text/html; charset=utf-8");
         });
 
         // /_mock/kgdcl/style?mode=doc|envelope

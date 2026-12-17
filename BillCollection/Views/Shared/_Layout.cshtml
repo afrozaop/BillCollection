@@ -65,100 +65,21 @@
     <link rel="stylesheet"
           href="~/BillCollection.styles.css"
           asp-append-version="true" />
-
-    <style>
-        .app-layout {
-            display: flex;
-            gap: 20px;
-            min-height: 75vh;
-        }
-
-        .app-sidebar {
-            width: 260px;
-            min-width: 260px;
-            background: #fff;
-            border: 1px solid #dee2e6;
-            border-radius: 8px;
-            padding: 15px;
-        }
-
-        .sidebar-heading {
-            font-size: 12px;
-            font-weight: bold;
-            color: #6c757d;
-            margin: 10px 0;
-            text-transform: uppercase;
-        }
-
-        .app-sidebar .nav-link {
-            color: #343a40;
-            padding: 9px 12px;
-            border-radius: 5px;
-            display: block;
-            text-decoration: none;
-        }
-
-            .app-sidebar .nav-link:hover {
-                background: #f0f4f8;
-                color: #0d6efd;
-            }
-
-            .app-sidebar .nav-link.active {
-                background: #e7f1ff;
-                color: #0d6efd;
-                font-weight: 600;
-            }
-
-        .provider-toggle {
-            width: 100%;
-            border: none;
-            background: transparent;
-            text-align: left;
-            padding: 10px 12px;
-            border-radius: 5px;
-            color: #212529;
-            font-weight: 600;
-        }
-
-            .provider-toggle:hover {
-                background: #f0f4f8;
-            }
-
-        .provider-submenu {
-            padding-left: 15px;
-            margin-top: 5px;
-        }
-
-        .app-main-content {
-            flex: 1;
-            min-width: 0;
-        }
-
-        @@media (max-width: 767px) {
-            .app-layout {
-                display: block;
-            }
-
-            .app-sidebar {
-                width: 100%;
-                margin-bottom: 15px;
-            }
-        }
-    </style>
 </head>
 
-<body>
+<body class="@(User.Identity?.IsAuthenticated == true ? "is-auth" : "is-anonymous")">
 
     <!-- NAVBAR -->
     <header>
-        <nav class="navbar navbar-expand-sm navbar-light bg-white border-bottom box-shadow mb-3">
+        <nav class="navbar navbar-expand-sm navbar-dark app-topbar mb-3">
 
             <div class="container-fluid">
 
                 <a class="navbar-brand fw-bold"
                    asp-controller="Home"
                    asp-action="Index">
-                    Bill Collection
+                    <span class="brand-mark">BC</span>
+                    <span>Bill Collection</span>
                 </a>
 
                 <button class="navbar-toggler"
@@ -181,7 +102,7 @@
                             @if (isAdminUser)
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link text-dark"
+                                    <a class="nav-link"
                                        asp-controller="Admin"
                                        asp-action="Index">
                                         Admin Dashboard
@@ -192,7 +113,7 @@
                             @if (isBranchUser)
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link text-dark"
+                                    <a class="nav-link"
                                        asp-controller="Branch"
                                        asp-action="Index">
                                         Branch Dashboard
@@ -231,7 +152,7 @@
                                     @Html.AntiForgeryToken()
 
                                     <button type="submit"
-                                            class="btn btn-danger btn-sm">
+                                            class="btn btn-logout btn-sm">
                                         Logout
                                     </button>
                                 </form>
@@ -383,6 +304,18 @@
                                        asp-action="PendingCheques">
                                         Pending Cheques
                                     </a>
+
+                                    <a class="nav-link @(currentController == "KGDCL" && currentAction == "TransactionReport" ? "active" : "")"
+                                       asp-controller="KGDCL"
+                                       asp-action="TransactionReport">
+                                        Transaction Report
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "KGDCL" && currentAction == "DepositReport" ? "active" : "")"
+                                       asp-controller="KGDCL"
+                                       asp-action="DepositReport">
+                                        Deposit Report
+                                    </a>
                                 }
                                 else
                                 {
@@ -444,11 +377,18 @@
                         providerCode.Contains("BREB") ||
                         providerName.Contains("BREB");
 
+                        var isKgdclAdmin =
+                        providerCode.Contains("KGDCL") ||
+                        providerCode.Contains("KARNAPHULI") ||
+                        providerName.Contains("KGDCL", StringComparison.OrdinalIgnoreCase) ||
+                        providerName.Contains("KARNAPHULI", StringComparison.OrdinalIgnoreCase);
+
                         var collapseId =
                         "adminProviderMenu" + provider.Id;
 
                         var isProviderActive =
-                        isBreb && isAdminBrebReport;
+                        (isBreb && isAdminBrebReport) ||
+                        (isKgdclAdmin && currentController == "KGDCLAdmin");
 
                         <div class="mb-2">
 
@@ -519,6 +459,24 @@
                             <i class="bi bi-exclamation-triangle me-2"></i>
                             Unsuccessful Report
                         </a>
+                                }
+                                else if (isKgdclAdmin)
+                                {
+                                    <div class="sidebar-heading">
+                                        KGDCL Admin Reports
+                                    </div>
+
+                                    <a class="nav-link @(currentController == "KGDCLAdmin" && currentAction == "Report" ? "active" : "")"
+                                       asp-controller="KGDCLAdmin"
+                                       asp-action="Report">
+                                        Collection Report
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "KGDCLAdmin" && currentAction == "Reconcile" ? "active" : "")"
+                                       asp-controller="KGDCLAdmin"
+                                       asp-action="Reconcile">
+                                        Reconcile with KGDCL
+                                    </a>
                                 }
                                 else
                                 {

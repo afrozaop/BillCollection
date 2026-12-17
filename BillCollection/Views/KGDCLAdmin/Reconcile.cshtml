@@ -1,0 +1,106 @@
+@model BillCollection.Models.KGDCL.KGDCLReconcileReport
+
+@{
+    ViewData["Title"] = "KGDCL Reconcile";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="container-fluid mt-4">
+
+    <h2 class="mb-0">KGDCL Reconcile</h2>
+    <p class="text-muted">Our successful collections of one day against the count and total KGDCL holds for the whole bank (bankWise).
+        KGDCL gives this only after 3 pm and only for the last 7 days.</p>
+    <hr />
+
+    <form method="get" asp-action="Reconcile" class="row g-2 align-items-end mb-3">
+        <div class="col-auto">
+            <label class="form-label" for="date">Date</label>
+            <input type="date" id="date" name="date" class="form-control" value="@Model.Date.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Check</button>
+            <a asp-action="Reconcile" class="btn btn-outline-secondary">Today</a>
+            <a asp-action="Report" asp-route-from="@Model.Date.ToString("yyyy-MM-dd")" asp-route-to="@Model.Date.ToString("yyyy-MM-dd")" class="btn btn-outline-primary">Branch report</a>
+        </div>
+    </form>
+
+    @if (Model.IsMockMode)
+    {
+        <div class="alert alert-warning"><strong>TEST MODE</strong> - KGDCL was not asked.</div>
+    }
+
+    @switch (Model.Verdict)
+    {
+        case "Match":
+            <div class="alert alert-success"><strong>Matched.</strong> KGDCL and this application hold the same number of bills and the same total for @Model.Date.ToString("dd-MMM-yyyy", inv).</div>
+            break;
+        case "Different":
+            <div class="alert alert-danger"><strong>Difference found.</strong> Compare the figures below. Check the pending payments and the branches' lists before the money is settled.</div>
+            break;
+        default:
+            <div class="alert alert-warning"><strong>Not checked with KGDCL.</strong> @Model.Message</div>
+            break;
+    }
+
+    @if (Model.PendingCount > 0)
+    {
+        <div class="alert alert-warning">@Model.PendingCount payment(s) of this day are still Pending (KGDCL gave no answer). They are not counted below until the branch settles them.</div>
+    }
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100"><div class="card-header">This application (successful)</div><div class="card-body">
+                <div class="fs-3 fw-bold">@Model.LocalCount <span class="fs-6 text-muted">bill(s)</span></div>
+                <div class="fs-4">Tk @Model.LocalCash.ToString("N2", inv)</div>
+                @if (Model.LocalAit > 0)
+                {
+                    <div class="text-muted small">cash + AIT at source = Tk @Model.LocalCashAndAit.ToString("N2", inv)</div>
+                }
+            </div></div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100 @(Model.Verdict == "Different" ? "border-danger" : "")"><div class="card-header">KGDCL (bankWise)</div><div class="card-body">
+                @if (Model.KgdclAnswered)
+                {
+                    <div class="fs-3 fw-bold">@Model.KgdclCount <span class="fs-6 text-muted">bill(s)</span></div>
+                    <div class="fs-4">Tk @Model.KgdclAmount!.Value.ToString("N2", inv)</div>
+                    @if (Model.Verdict == "Different")
+                    {
+                        <div class="small text-danger mt-1">
+                            Difference: @((Model.KgdclCount!.Value - Model.LocalCount).ToString("+0;-0;0")) bill(s),
+                            Tk @((Model.KgdclAmount!.Value - Model.LocalCash).ToString("+#,0.00;-#,0.00;0.00", inv)) against our cash total
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="text-muted">No figures from KGDCL.</div>
+                }
+            </div></div>
+        </div>
+    </div>
+
+    @if (Model.Branches.Any())
+    {
+        <div class="card shadow-sm">
+            <div class="card-header">Branch-wise (this application)</div>
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead><tr><th>Branch</th><th class="text-end">Bills</th><th class="text-end">Total Collection</th><th class="text-end">AIT</th><th class="text-end">Pending</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in Model.Branches)
+                        {
+                            <tr>
+                                <td>@b.BranchCode - @b.BranchName</td>
+                                <td class="text-end">@b.BillCount</td>
+                                <td class="text-end">@b.TotalCollection.ToString("N2", inv)</td>
+                                <td class="text-end">@b.AitAmount.ToString("N2", inv)</td>
+                                <td class="text-end">@b.PendingCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>

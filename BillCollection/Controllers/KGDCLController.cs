@@ -11,10 +11,12 @@ namespace BillCollection.Controllers
     public class KGDCLController : Controller
     {
         private readonly IKGDCLService _service;
+        private readonly IKGDCLReportService _reports;
 
-        public KGDCLController(IKGDCLService service)
+        public KGDCLController(IKGDCLService service, IKGDCLReportService reports)
         {
             _service = service;
+            _reports = reports;
         }
 
         private string ModePrefix => _service.IsMockMode ? "TEST MODE: " : string.Empty;
@@ -237,6 +239,72 @@ namespace BillCollection.Controllers
 
         [HttpGet]
         public async Task<IActionResult> Success(int id, CancellationToken cancellationToken)
+        {
+            if (!TryGetBranchId(out var branchId))
+                return RedirectToAction("AccessDenied", "Account");
+
+            var tx = await _service.GetTransactionAsync(branchId, id, cancellationToken);
+
+            if (tx == null || tx.TxnStatus != "Success")
+                return RedirectToAction(nameof(CollectionList));
+
+            ViewBag.IsMockMode = _service.IsMockMode;
+            return View(tx);
+        }
+
+        // ---------------------------------------------------------------
+        // REPORTS
+        // ---------------------------------------------------------------
+
+        /// <summary>Transactions of a date range (default: today), with a CSV download.</summary>
+        [HttpGet]
+        public async Task<IActionResult> TransactionReport(
+            DateTime? from, DateTime? to, string? status, string? billType, bool export, CancellationToken cancellationToken)
+        {
+            if (!TryGetBranchId(out var branchId))
+                return RedirectToAction("AccessDenied", "Account");
+
+            var start = (from ?? DateTime.Today).Date;
+            var end = (to ?? start).Date;
+            if (end < start) (start, end) = (end, start);
+
+            var items = await _reports.GetTransactionsAsync(branchId, start, end, status, billType, cancellationToken);
+
+            if (export)
+                return File(KGDCLCsv.Transactions(items, false), "text/csv; charset=utf-8",
+                    $"KGDCL_Transactions_{start:yyyyMMdd}_{end:yyyyMMdd}.csv");
+
+            return View(new KGDCLTransactionReportViewModel
+            {
+                From = start, To = end, Status = status, BillType = billType,
+                IsMockMode = _service.IsMockMode, Items = items
+            });
+        }
+
+        /// <summary>The slip that goes with the cash to the teller: successful bills of one day by KGDCL account, Tk 10 stamp per bill.</summary>
+        [HttpGet]
+        public async Task<IActionResult> DepositReport(DateTime? date, bool print, CancellationToken cancellationToken)
+        {
+            if (!TryGetBranchId(out var branchId))
+                return RedirectToAction("AccessDenied", "Account");
+
+            var day = (date ?? DateTime.Today).Date;
+
+            var pending = (await _reports.GetTransactionsAsync(branchId, day, day, "Pending", null, cancellationToken)).Count;
+
+            ViewBag.Print = print;
+
+            return View(new KGDCLDepositPageViewModel
+            {
+                Report = await _reports.GetDepositReportAsync(branchId, day, cancellationToken),
+                IsMockMode = _service.IsMockMode,
+                PendingCount = pending
+            });
+        }
+
+        /// <summary>Customer copy and bank copy of a successful payment.</summary>
+        [HttpGet]
+        public async Task<IActionResult> Receipt(int id, CancellationToken cancellationToken)
         {
             if (!TryGetBranchId(out var branchId))
                 return RedirectToAction("AccessDenied", "Account");

@@ -111,6 +111,7 @@ builder.Services.AddHttpClient(KGDCLApiClient.ReconClientName, (sp, client) =>
 
 builder.Services.AddScoped<IKGDCLApiClient, KGDCLApiClient>();
 builder.Services.AddScoped<IKGDCLService, KGDCLService>();
+builder.Services.AddScoped<IKGDCLReportService, KGDCLReportService>();
 builder.Services.AddScoped<IBREBApiClient, BREBApiClient>();
 builder.Services.AddScoped<IBREBService, BREBService>();
 

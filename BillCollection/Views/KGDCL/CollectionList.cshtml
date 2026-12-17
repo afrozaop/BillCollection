@@ -50,6 +50,8 @@
         <div class="col-auto">
             <button type="submit" class="btn btn-primary">Show</button>
             <a asp-action="CollectionList" class="btn btn-outline-secondary">Today</a>
+            <a asp-action="DepositReport" asp-route-date="@Model.Date.ToString("yyyy-MM-dd")" class="btn btn-outline-success">Deposit Report</a>
+            <a asp-action="TransactionReport" asp-route-from="@Model.Date.ToString("yyyy-MM-dd")" asp-route-to="@Model.Date.ToString("yyyy-MM-dd")" class="btn btn-outline-primary">Transaction Report</a>
         </div>
     </form>
     }
@@ -115,6 +117,10 @@
                             <td class="small">@item.ResMessage</td>
                             <td>@item.BillCreatedOn.ToString("dd-MMM-yyyy hh:mm tt", inv)</td>
                             <td class="text-nowrap">
+                                @if (item.TxnStatus == "Success")
+                                {
+                                    <a asp-action="Receipt" asp-route-id="@item.Id" target="_blank" class="btn btn-sm btn-outline-success">Receipt</a>
+                                }
                                 @if (item.TxnStatus == "Pending")
                                 {
                                     <form asp-action="CheckPending" method="post" class="d-inline">

@@ -66,6 +66,7 @@
         <tr><th>Date &amp; Time</th><td>@Model.BillCreatedOn.ToString("dd-MMM-yyyy hh:mm:ss tt", inv)</td></tr>
     </table>
 
+    <a asp-action="Receipt" asp-route-id="@Model.Id" target="_blank" class="btn btn-success">Print Receipt</a>
     <a asp-action="BillCollection" class="btn btn-primary">Pay New Bill</a>
     <a asp-action="CollectionList" class="btn btn-outline-primary">Collection List</a>
 </div>
