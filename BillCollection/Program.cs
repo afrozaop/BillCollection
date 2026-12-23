@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using BillCollection.Models.BREB;
 using BillCollection.Models.KGDCL;
+using BillCollection.Models.BGDCL;
 using Serilog;
 
 
@@ -112,6 +113,34 @@ builder.Services.AddHttpClient(KGDCLApiClient.ReconClientName, (sp, client) =>
 builder.Services.AddScoped<IKGDCLApiClient, KGDCLApiClient>();
 builder.Services.AddScoped<IKGDCLService, KGDCLService>();
 builder.Services.AddScoped<IKGDCLReportService, KGDCLReportService>();
+
+// ---- BGDCL (Bakhrabad Gas) bill collection API ----
+builder.Services.Configure<BGDCLOptions>(builder.Configuration.GetSection("BGDCL"));
+
+builder.Services.AddHttpClient(BGDCLApiClient.ClientName, (sp, client) =>
+{
+    var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<BGDCLOptions>>().Value;
+
+    if (!string.IsNullOrWhiteSpace(o.BaseUrl))
+        client.BaseAddress = new Uri(o.BaseUrl.TrimEnd('/') + "/");
+
+    client.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+});
+
+builder.Services.AddHttpClient(BGDCLApiClient.ReconClientName, (sp, client) =>
+{
+    var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<BGDCLOptions>>().Value;
+    var url = string.IsNullOrWhiteSpace(o.ReconUrl) ? o.BaseUrl : o.ReconUrl;
+
+    if (!string.IsNullOrWhiteSpace(url))
+        client.BaseAddress = new Uri(url.TrimEnd('/') + "/");
+
+    client.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+});
+
+builder.Services.AddScoped<IBGDCLApiClient, BGDCLApiClient>();
+builder.Services.AddScoped<IBGDCLService, BGDCLService>();
+builder.Services.AddScoped<IBGDCLReportService, BGDCLReportService>();
 builder.Services.AddScoped<IBREBApiClient, BREBApiClient>();
 builder.Services.AddScoped<IBREBService, BREBService>();
 

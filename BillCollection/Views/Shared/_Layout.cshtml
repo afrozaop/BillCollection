@@ -221,7 +221,18 @@
                         providerName.Contains("KGDCL", StringComparison.OrdinalIgnoreCase) ||
                         providerName.Contains("KARNAPHULI", StringComparison.OrdinalIgnoreCase);
 
+                        var isBgdcl =
+                        providerCode.Contains("BGDCL") ||
+                        providerCode.Contains("BAKHRABAD") ||
+                        providerName.Contains("BGDCL", StringComparison.OrdinalIgnoreCase) ||
+                        providerName.Contains("BAKHRABAD", StringComparison.OrdinalIgnoreCase);
+
                         var isProviderActive =
+                        (isBgdcl &&
+                        string.Equals(
+                        currentController,
+                        "BGDCL",
+                        StringComparison.OrdinalIgnoreCase)) ||
                         (isBreb &&
                         string.Equals(
                         currentController,
@@ -317,6 +328,38 @@
                                         Deposit Report
                                     </a>
                                 }
+                                else if (isBgdcl)
+                                {
+                                    <a class="nav-link @(currentController == "BGDCL" && currentAction == "BillCollection" ? "active" : "")"
+                                       asp-controller="BGDCL"
+                                       asp-action="BillCollection">
+                                        Bill Collection
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "BGDCL" && currentAction == "CollectionList" ? "active" : "")"
+                                       asp-controller="BGDCL"
+                                       asp-action="CollectionList">
+                                        Collection List
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "BGDCL" && currentAction == "PendingCheques" ? "active" : "")"
+                                       asp-controller="BGDCL"
+                                       asp-action="PendingCheques">
+                                        Pending Cheques
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "BGDCL" && currentAction == "TransactionReport" ? "active" : "")"
+                                       asp-controller="BGDCL"
+                                       asp-action="TransactionReport">
+                                        Transaction Report
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "BGDCL" && currentAction == "DepositReport" ? "active" : "")"
+                                       asp-controller="BGDCL"
+                                       asp-action="DepositReport">
+                                        Deposit Report
+                                    </a>
+                                }
                                 else
                                 {
                                     <span class="nav-link text-muted small">
@@ -377,6 +420,12 @@
                         providerCode.Contains("BREB") ||
                         providerName.Contains("BREB");
 
+                        var isBgdclAdmin =
+                        providerCode.Contains("BGDCL") ||
+                        providerCode.Contains("BAKHRABAD") ||
+                        providerName.Contains("BGDCL", StringComparison.OrdinalIgnoreCase) ||
+                        providerName.Contains("BAKHRABAD", StringComparison.OrdinalIgnoreCase);
+
                         var isKgdclAdmin =
                         providerCode.Contains("KGDCL") ||
                         providerCode.Contains("KARNAPHULI") ||
@@ -388,7 +437,8 @@
 
                         var isProviderActive =
                         (isBreb && isAdminBrebReport) ||
-                        (isKgdclAdmin && currentController == "KGDCLAdmin");
+                        (isKgdclAdmin && currentController == "KGDCLAdmin") ||
+                        (isBgdclAdmin && currentController == "BGDCLAdmin");
 
                         <div class="mb-2">
 
@@ -476,6 +526,24 @@
                                        asp-controller="KGDCLAdmin"
                                        asp-action="Reconcile">
                                         Reconcile with KGDCL
+                                    </a>
+                                }
+                                else if (isBgdclAdmin)
+                                {
+                                    <div class="sidebar-heading">
+                                        BGDCL Admin Reports
+                                    </div>
+
+                                    <a class="nav-link @(currentController == "BGDCLAdmin" && currentAction == "Report" ? "active" : "")"
+                                       asp-controller="BGDCLAdmin"
+                                       asp-action="Report">
+                                        Collection Report
+                                    </a>
+
+                                    <a class="nav-link @(currentController == "BGDCLAdmin" && currentAction == "Reconcile" ? "active" : "")"
+                                       asp-controller="BGDCLAdmin"
+                                       asp-action="Reconcile">
+                                        Reconcile with BGDCL
                                     </a>
                                 }
                                 else

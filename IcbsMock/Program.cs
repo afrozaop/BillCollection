@@ -20,6 +20,8 @@ var S = new MockState(app.Configuration, app.Environment.ContentRootPath);
 
 KgdclMock.Init(app.Configuration);
 KgdclMock.Map(app);
+BgdclMock.Init(app.Configuration);
+BgdclMock.Map(app);
 
 Console.WriteLine("==============================================================");
 Console.WriteLine(" ICBS MOCK SERVER  (test tool - not the real BREB)");
@@ -40,6 +42,8 @@ Console.WriteLine(" All accounts: /_mock/bills");
 Console.WriteLine(" Admin / fault injection: /_mock/state  (see README.md)");
 var kgdclBase = $"http://localhost:{app.Configuration["Mock:Port"] ?? "5099"}/karnaphuliapp/api";
 KgdclMock.Banner(kgdclBase);
+var bgdclBase = $"http://localhost:{app.Configuration["Mock:Port"] ?? "5099"}/bgdclBillingApp/api/v1";
+BgdclMock.Banner(bgdclBase);
 Console.WriteLine("==============================================================");
 
 // ------------------------------------------------------------------ admin endpoints
@@ -48,6 +52,7 @@ app.MapMethods("/_mock/state", new[] { "GET" }, () => { lock (S.Gate) return Res
 app.MapMethods("/_mock/reset", new[] { "GET", "POST" }, () =>
 {
     KgdclMock.Reset();
+    BgdclMock.Reset();
     lock (S.Gate) { S.Reset(); return Results.Json(new { reset = true, bills = S.Bills.Count, file = S.LoadMessage }); }
 });
 

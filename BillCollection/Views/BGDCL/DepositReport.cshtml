@@ -1,0 +1,122 @@
+@model BillCollection.ViewModels.BGDCL.BGDCLDepositPageViewModel
+@{
+    Layout = null;
+
+    var r = Model.Report;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var autoPrint = ViewBag.Print == true && r.Lines.Any();
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BGDCL_Deposit_@r.BranchCode@(r.BranchCode == "" ? "" : "_")@r.Date.ToString("yyyyMMdd")</title>
+    <style>
+        @@page { size: A4; margin: 16mm 14mm; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #000; margin: 0; background: #fff; }
+        .bar { padding: 10px 14px; background: #f2f2f2; border-bottom: 1px solid #ccc; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+        .bar input, .bar button, .bar a { padding: 6px 14px; font-size: 14px; }
+        .bar button { cursor: pointer; }
+        .warn { max-width: 780px; margin: 10px auto 0; padding: 8px 12px; background: #fff3cd; border: 1px solid #e0c36a; font-size: 14px; }
+        .test { max-width: 780px; margin: 10px auto 0; padding: 8px 12px; background: #fde4e1; border: 1px solid #e0a39c; font-size: 14px; }
+        .sheet { max-width: 780px; margin: 0 auto; padding: 16px 12px 30px; }
+        h1 { font-size: 20px; text-align: center; margin: 4px 0 2px; letter-spacing: .5px; }
+        h2 { font-size: 15px; text-align: center; margin: 2px 0; font-weight: normal; }
+        h3 { font-size: 15px; text-align: center; margin: 18px 0 14px; text-decoration: underline; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { border: 1px solid #000; padding: 7px 8px; }
+        th { background: #eee; text-align: center; }
+        td.n { text-align: right; }
+        td.c { text-align: center; }
+        tfoot td { font-weight: bold; }
+        .nb { margin-top: 16px; font-size: 13px; }
+        .sign { display: flex; justify-content: space-between; margin-top: 70px; font-size: 14px; }
+        .sign div { width: 40%; text-align: center; border-top: 1px solid #000; padding-top: 4px; }
+        .foot { margin-top: 36px; font-size: 11px; color: #555; text-align: center; }
+        @@media print { .bar, .warn, .test { display: none; } .sheet { max-width: none; padding: 0; } }
+    </style>
+</head>
+<body>
+    <form method="get" asp-action="DepositReport" class="bar">
+        <label for="date">Date</label>
+        <input type="date" id="date" name="date" value="@r.Date.ToString("yyyy-MM-dd")" />
+        <button type="submit">Show</button>
+        <button type="button" onclick="window.print()">Print</button>
+        <a asp-action="CollectionList" asp-route-date="@r.Date.ToString("yyyy-MM-dd")">Collection List</a>
+        <a asp-action="Index" asp-controller="Branch">Dashboard</a>
+    </form>
+
+    @if (Model.IsMockMode)
+    {
+        <div class="test"><strong>TEST MODE</strong> - these are test payments. Do not use this slip for a real deposit.</div>
+    }
+    @if (Model.PendingCount > 0)
+    {
+        <div class="warn">
+            <strong>@Model.PendingCount payment(s) of this day are still Pending</strong> (BGDCL gave no answer). They are not in this report.
+            Settle them in the <a asp-action="CollectionList" asp-route-pending="true">pending list</a> and print the report again.
+        </div>
+    }
+
+    <div class="sheet">
+        <h1>BANGLADESH KRISHI BANK</h1>
+        <h2>@r.BranchName@(string.IsNullOrEmpty(r.BranchCode) ? "" : " (" + r.BranchCode + ")")</h2>
+        <h3>Subject: BGDCL Account Deposit Report on @r.Date.ToString("dd-MMM-yyyy", inv)</h3>
+
+        @if (!r.Lines.Any())
+        {
+            <p style="text-align:center">No successful collection on this date.</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Account</th>
+                        <th>No Of Bill</th>
+                        <th>Total Collection</th>
+                        <th>Deposit Amount</th>
+                        <th>Rev. Stamp</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in r.Lines)
+                    {
+                        <tr>
+                            <td>@l.Account</td>
+                            <td class="c">@l.BillCount</td>
+                            <td class="n">@l.TotalCollection.ToString("N2", inv)</td>
+                            <td class="n">@l.TotalCollection.ToString("N2", inv)</td>
+                            <td class="n">@l.RevStamp.ToString("N2", inv)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td>Total</td>
+                        <td class="c">@r.BillCount</td>
+                        <td class="n">@r.TotalCollection.ToString("N2", inv)</td>
+                        <td class="n">@r.TotalCollection.ToString("N2", inv)</td>
+                        <td class="n">@r.RevStamp.ToString("N2", inv)</td>
+                    </tr>
+                </tfoot>
+            </table>
+
+            <p class="nb">N.B.: Please credit total collection amount (bill + AIT) to the BGDCL revenue collection account(s) shown above.</p>
+
+            <div class="sign">
+                <div>Teller</div>
+                <div>2nd officer</div>
+            </div>
+        }
+
+        <div class="foot">Developed by ICT Operation Department, Bangladesh Krishi Bank.</div>
+    </div>
+
+    @if (autoPrint)
+    {
+        <script>window.addEventListener('load', function () { window.print(); });</script>
+    }
+</body>
+</html>

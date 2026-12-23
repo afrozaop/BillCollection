@@ -1,0 +1,24 @@
+Add this section to appsettings.json (next to "BREB" / "KGDCL"). Do NOT put the real UserId / Password into a file that goes
+to git or into a zip: use `dotnet user-secrets` (set_secrets.ps1) or environment variables (BGDCL__Password).
+
+  "BGDCL": {
+    "BaseUrl": "",
+    "ReconUrl": "",
+    "UserId": "",
+    "Password": "",
+    "BankName": "",
+    "TimeoutSeconds": 60,
+    "UseMock": true
+  }
+
+BaseUrl  : http://{host}:{port}/bgdclBillingApp/api/v1/customerBill/        (the document, 1 "Server Information")
+ReconUrl : http://{host}:{port}/bgdclBillingApp/api/v1/reconcile/           (empty = BaseUrl, which would be wrong for reconcile)
+UserId   : the old application used  api_krishibank@bgdcl  (config key "userID"); the password is in its Web.config
+BankName : the bank name as BGDCL registered it (the old application's "bankName" setting)
+UseMock  : true = built-in test customers, nothing is sent to BGDCL.  Keep true until the real address / user are wired and tested.
+
+Test against the simulator (IcbsMock, run it first):
+  "BaseUrl":  "http://localhost:5099/bgdclBillingApp/api/v1/customerBill/",
+  "ReconUrl": "http://localhost:5099/bgdclBillingApp/api/v1/reconcile/",
+  "UserId":   "bgdcl_mock",   "Password": "bgdcl-pass-123",   "BankName": "Krishi",   "UseMock": false
+Test customers: http://localhost:5099/_mock/bgdcl/customers      (document example: 1090NM-102894 / 01711102894, Tk 650)

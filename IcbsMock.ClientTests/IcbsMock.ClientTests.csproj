@@ -30,5 +30,8 @@
     <Compile Include="..\BillCollection\Services\BREBDiagnosticsService.cs" />
     <Compile Include="..\BillCollection\Interfaces\IBREBDiagnosticsService.cs" />
     <Compile Include="..\BillCollection\Models\BREB\BREBDiagnosticsModels.cs" />
+      <Compile Include="..\BillCollection\Models\BGDCL\BGDCLApiModels.cs" />
+    <Compile Include="..\BillCollection\Services\BGDCLRequestBuilder.cs" />
+    <Compile Include="..\BillCollection\Services\BGDCLResponseParser.cs" />
   </ItemGroup>
 </Project>

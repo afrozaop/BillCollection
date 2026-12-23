@@ -1,0 +1,109 @@
+@model BillCollection.ViewModels.BGDCL.BGDCLAdminReportViewModel
+
+@{
+    ViewData["Title"] = "BGDCL Collection Report";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string Day(DateTime d) => d.ToString("yyyy-MM-dd");
+}
+
+<div class="container-fluid mt-4">
+
+    <h2 class="mb-0">BGDCL Collection Report</h2>
+    <p class="text-muted">Branch-wise collection of Bakhrabad Gas bills (successful payments).</p>
+    <hr />
+
+    @if (Model.IsMockMode)
+    {
+        <div class="alert alert-warning"><strong>TEST MODE</strong> - these are test payments.</div>
+    }
+
+    <form method="get" asp-action="Report" class="card shadow-sm mb-3">
+        <div class="card-body row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label" for="from">From</label>
+                <input type="date" id="from" name="from" class="form-control" value="@Day(Model.From)" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="to">To</label>
+                <input type="date" id="to" name="to" class="form-control" value="@Day(Model.To)" />
+            </div>
+            <div class="col-md-8 d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary">Show</button>
+                <a asp-action="Report" class="btn btn-outline-secondary">Today</a>
+                <button type="submit" name="export" value="true" class="btn btn-success">Branch summary CSV</button>
+                <a asp-action="Report" asp-route-from="@Day(Model.From)" asp-route-to="@Day(Model.To)" asp-route-export="true" asp-route-detail="true" class="btn btn-outline-success">All transactions CSV</a>
+                <a asp-action="Reconcile" asp-route-date="@Day(Model.To)" class="btn btn-outline-primary">Reconcile with BGDCL</a>
+            </div>
+        </div>
+    </form>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-3"><div class="card h-100 border-success"><div class="card-body">
+            <div class="text-muted">Collected</div>
+            <div class="fs-3 fw-bold text-success">Tk @Model.TotalCollection.ToString("N2", inv)</div>
+            <div>@Model.BillCount bill(s)</div>
+        </div></div></div>
+        <div class="col-md-3"><div class="card h-100"><div class="card-body">
+            <div class="text-muted">Rev. stamp</div>
+            <div class="fs-3 fw-bold">Tk @Model.RevStamp.ToString("N2", inv)</div>
+        </div></div></div>
+        <div class="col-md-3"><div class="card h-100"><div class="card-body">
+            <div class="text-muted">AIT paid at source</div>
+            <div class="fs-3 fw-bold">Tk @Model.AitAmount.ToString("N2", inv)</div>
+        </div></div></div>
+        <div class="col-md-3"><div class="card h-100 @(Model.PendingCount > 0 ? "border-warning" : "")"><div class="card-body">
+            <div class="text-muted">Pending / Failed</div>
+            <div class="fs-3 fw-bold @(Model.PendingCount > 0 ? "text-danger" : "")">@Model.PendingCount / @Model.FailedCount</div>
+        </div></div></div>
+    </div>
+
+    @if (!Model.Branches.Any())
+    {
+        <div class="alert alert-info">No BGDCL transaction in the selected range.</div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>Branch</th>
+                            <th class="text-end">Bills</th>
+                            <th class="text-end">Total Collection</th>
+                            <th class="text-end">AIT</th>
+                            <th class="text-end">Rev. Stamp</th>
+                            <th class="text-end">Pending</th>
+                            <th class="text-end">Failed</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var b in Model.Branches)
+                        {
+                            <tr>
+                                <td>@b.BranchCode - @b.BranchName</td>
+                                <td class="text-end">@b.BillCount</td>
+                                <td class="text-end">@b.TotalCollection.ToString("N2", inv)</td>
+                                <td class="text-end">@b.AitAmount.ToString("N2", inv)</td>
+                                <td class="text-end">@b.RevStamp.ToString("N2", inv)</td>
+                                <td class="text-end">@(b.PendingCount > 0 ? Html.Raw("<span class=\"badge bg-warning text-dark\">" + b.PendingCount + "</span>") : Html.Raw("0"))</td>
+                                <td class="text-end">@b.FailedCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold">
+                            <td>Total (@Model.Branches.Count branch(es))</td>
+                            <td class="text-end">@Model.BillCount</td>
+                            <td class="text-end">@Model.TotalCollection.ToString("N2", inv)</td>
+                            <td class="text-end">@Model.AitAmount.ToString("N2", inv)</td>
+                            <td class="text-end">@Model.RevStamp.ToString("N2", inv)</td>
+                            <td class="text-end">@Model.PendingCount</td>
+                            <td class="text-end">@Model.FailedCount</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    }
+</div>

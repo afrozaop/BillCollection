@@ -1,3 +1,4 @@
+using BillCollection.Models.BGDCL;
 using BillCollection.Interfaces;
 using BillCollection.Models.BREB;
 using BillCollection.Services;
@@ -309,6 +310,60 @@ Check("wrong password: report is produced, login check FAILs with BREB's reason,
 var mockRep = await Build(new BREBOptions { BaseUrl = url, UseMock = true }, 3).CreateScope().ServiceProvider.GetRequiredService<IBREBDiagnosticsService>().RunAsync(new BREBDiagnosticsInput());
 Check("test mode (UseMock): one SKIPPED line, nothing is sent", mockRep.Checks.Count == 1 && mockRep.Checks[0].Verdict == BREBCheckVerdict.Skipped);
 await Admin("/_mock/reset");
+
+// ------------------------------------------------------------------ 9. BGDCL (Bakhrabad Gas) - request builder + parser against the BGDCL simulator, both answer styles
+{
+    const string BB = "bgdclBillingApp/api/v1/customerBill/", BR = "bgdclBillingApp/api/v1/reconcile/";
+    var bg = new HttpClient { BaseAddress = new Uri(url) };
+    bg.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("bgdcl_mock:bgdcl-pass-123")));
+    async Task<BGDCLParsedResponse> BGet(string u) => BGDCLResponseParser.Parse(await (await bg.GetAsync(u)).Content.ReadAsStringAsync());
+    async Task<BGDCLParsedResponse> BPost(string u) => BGDCLResponseParser.Parse(await (await bg.PostAsync(BB + u, null)).Content.ReadAsStringAsync());
+
+    foreach (var style in new[] { "envelope", "doc" })
+    {
+        Console.WriteLine($"\n-- 9. BGDCL, answer style: {style}");
+        await bg.GetAsync("/_mock/bgdcl/style?mode=" + style);
+        await Admin("/_mock/reset");
+        var br = BGDCLRequestBuilder.BranchLabel("0201", "BARISAL");
+        var nmRow = (await BGet(BB + BGDCLRequestBuilder.NonMeteredBill("1090NM-102894", "01711102894"))).Rows.FirstOrDefault();
+        Check($"[{style}] non-metered bill is found, total 650, Is Govt = No",
+              nmRow != null && BGDCLNonMeteredBill.From(nmRow).CurrentTotal == "650" && BGDCLNonMeteredBill.From(nmRow).IsGovt == "No");
+        var pay = await BPost(BGDCLRequestBuilder.NonMeteredPay("KrishiBank", br, "1090NM-102894", "01711102894", 650m));
+        Check($"[{style}] payment returns a TxID", !string.IsNullOrEmpty(pay.TxId), pay.Message);
+        var again = await BPost(BGDCLRequestBuilder.NonMeteredPay("KrishiBank", br, "1090NM-102894", "01711102894", 650m));
+        Check($"[{style}] paying the same bill again is refused (no TxID)", string.IsNullOrEmpty(again.TxId), again.Message);
+        var cw = (await BGet(BR + BGDCLRequestBuilder.ReconcileByCustomer("1090NM-102894", "KrishiBank"))).Rows.FirstOrDefault();
+        Check($"[{style}] custWise reconcile shows the payment (650, same TxID)",
+              cw != null && BGDCLReconcileRow.From(cw).TransactionAmount.StartsWith("650") && BGDCLReconcileRow.From(cw).TransactionNumber == pay.TxId);
+        var bw = (await BGet(BR + BGDCLRequestBuilder.ReconcileByBank(DateTime.Today, "KrishiBank"))).Rows.FirstOrDefault();
+        Check($"[{style}] bankWise reconcile: 1 transaction, sum 650", bw != null && BGDCLReconcileRow.From(bw).NoOfTransaction == "1" && BGDCLReconcileRow.From(bw).SumOfTransaction.StartsWith("650"));
+        var mm = (await BGet(BB + BGDCLRequestBuilder.MeteredBill("1090IN-100296", "01711100296"))).Rows.FirstOrDefault();
+        Check($"[{style}] metered bill = 65379 (document example)", mm != null && BGDCLMeteredBill.From(mm).CurrentTotal == "65379");
+        var mpay = await BPost(BGDCLRequestBuilder.MeteredPay(BGDCLMeteredPayMode.Cash, new BGDCLMeteredPayInput
+            { Bank = "KrishiBank", BranchLabel = br, CustomerCode = "1090IN-100296", Mobile = "01711100296", BillYear = (DateTime.Now.Year - 1).ToString(), BillMonth = "1", Amount = 65379m }));
+        Check($"[{style}] metered cash payment returns a TxID", !string.IsNullOrEmpty(mpay.TxId), mpay.Message);
+        var dn = (await BGet(BB + BGDCLRequestBuilder.DemandNote("1090CM-100770", "01819393633", "DN112250"))).Rows.FirstOrDefault();
+        Check($"[{style}] demand note DN112250 = 1400", dn != null && BGDCLDemandNote.From(dn).CurrentTotal == "1400");
+        var dpay = await BPost(BGDCLRequestBuilder.DemandNotePay("KrishiBank", "0201", "1090CM-100770", "01819393633", "DN112250", 1400m));
+        Check($"[{style}] demand note payment returns a TxID", !string.IsNullOrEmpty(dpay.TxId), dpay.Message);
+        var ipay = await BPost(BGDCLRequestBuilder.MeteredPartialPay("KrishiBank", "0201", "1090CN-100819", "01919361266", 1, 1533104m));
+        Check($"[{style}] installment payment returns a TxID", !string.IsNullOrEmpty(ipay.TxId), ipay.Message);
+        var unk = await BGet(BB + BGDCLRequestBuilder.NonMeteredBill("1090NM-999999", "01700000000"));
+        Check($"[{style}] unknown customer: no rows, a message", unk.Rows.Count == 0 && !string.IsNullOrEmpty(unk.Message), unk.Message);
+        var nod = await BGet(BB + BGDCLRequestBuilder.NonMeteredBill("1090NM-100006", "01711111116"));
+        Check($"[{style}] customer without dues: no rows, a message", nod.Rows.Count == 0 && !string.IsNullOrEmpty(nod.Message), nod.Message);
+        var adv = await BPost(BGDCLRequestBuilder.Advance("1090NM-100006", "01711111116", 500m, "KrishiBank", br));
+        Check($"[{style}] advance payment returns a TxID", !string.IsNullOrEmpty(adv.TxId), adv.Message);
+        var bad = new HttpClient { BaseAddress = new Uri(url) };
+        bad.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("bgdcl_mock:wrong")));
+        Check($"[{style}] wrong password = HTTP 401/403", ((int)(await bad.GetAsync(BB + BGDCLRequestBuilder.NonMeteredBill("1090NM-102894", "01711102894"))).StatusCode) is 401 or 403);
+    }
+    var chq = BGDCLRequestBuilder.NonMeteredPayByCheque("KrishiBank", "0201-BARISAL", "1090NM-100002", "01711111112", 1250m, new DateTime(2026, 12, 21), "1848240_Sonali_Jatrabari");
+    Check("cheque URL ends with /21-12-2026/1848240_Sonali_Jatrabari", chq.StartsWith("nmBillPayByCheque/") && chq.EndsWith("/21-12-2026/1848240_Sonali_Jatrabari"), chq);
+    await bg.GetAsync("/_mock/bgdcl/style?mode=envelope");
+    await Admin("/_mock/reset");
+}
 
 Console.WriteLine($"\n==== {pass} passed, {fail} failed ====");
 return fail == 0 ? 0 : 1;

@@ -616,7 +616,7 @@ static class KgdclMock
         Console.WriteLine("   MORE DATA   NM 2001NM-200001..200060 (every 10th: no dues) + edge cases 2001NM-3000xx (O'Neil &, Bangla, long name, 1 Tk, paisa, 12.5M, govt, surcharge, same mobile)");
         Console.WriteLine("               MM 2003IN-200001..200030 (1-4 months) + 2003IN-3000xx (decimal, 12 months, no dues, big)    MP 2001CN-200001..200020 (1-6 inst.) + 2001CN-3000xx");
         Console.WriteLine("               DN 2001CM-200001..200020 (DN300001.., 1-4 notes) + 2001CM-3000xx (quotes in details, no dues)");
-        Console.WriteLine($"   Full list   : {baseUrl}/_mock/kgdcl/customers      (filter: ?type=nm|mm|mp|dn)");
+        Console.WriteLine($"   Full list   : {new Uri(baseUrl).GetLeftPart(UriPartial.Authority)}/_mock/kgdcl/customers      (filter: ?type=nm|mm|mp|dn)");
         Console.WriteLine("   State / faults: /_mock/kgdcl   /_mock/kgdcl/fault");
     }
 
@@ -721,49 +721,75 @@ static class KgdclMock
             var t = (type ?? "all").ToLowerInvariant();
             var sb = new System.Text.StringBuilder();
             string E(string x) => System.Net.WebUtility.HtmlEncode(x ?? "");
-            sb.Append("<!doctype html><html><head><meta charset='utf-8'><title>KGDCL test customers</title><style>body{font-family:Segoe UI,Arial;margin:20px}table{border-collapse:collapse;margin-bottom:24px}td,th{border:1px solid #bbb;padding:3px 8px;font-size:13px}th{background:#eee}.p{color:#999}.n{color:#b00}</style></head><body>");
-            sb.Append("<h2>KGDCL test customers</h2><p><a href='?type=all'>all</a> | <a href='?type=nm'>non-metered</a> | <a href='?type=mm'>metered</a> | <a href='?type=mp'>installment</a> | <a href='?type=dn'>demand note</a> | <a href='/_mock/kgdcl'>state (json)</a></p>");
+            var tabs = new[] { ("all", "All"), ("nm", "Non-metered"), ("mm", "Metered"), ("mp", "Installment"), ("dn", "Demand note") };
+            sb.Append("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>KGDCL test customers</title><style>" + @"body{--bg:#f4f6fa;--card:#fff;--ink:#1d2433;--mut:#6b7488;--line:#e3e7ef;--acc:#0f766e;--accbg:#d9f3ef;--bad:#b42318;--badbg:#fde8e6;--ok:#475467;--okbg:#eceff4;--hd:#f8fafc}
+@media(prefers-color-scheme:dark){body{--bg:#0f141c;--card:#171e29;--ink:#e6eaf2;--mut:#8f9ab0;--line:#262f3e;--acc:#5eead4;--accbg:#12332f;--bad:#fda29b;--badbg:#3b1a17;--ok:#a3adc2;--okbg:#222b3a;--hd:#1b2331}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 ""Segoe UI"",system-ui,Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:14px 24px}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+h1{font-size:19px;margin:0;font-weight:650}h1 small{display:block;max-width:420px;font-size:12px;font-weight:400;color:var(--mut);margin-top:2px}
+nav{display:flex;flex-wrap:wrap;gap:6px}nav a{padding:5px 13px;border-radius:999px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:13px}
+nav a:hover{border-color:var(--acc)}nav a.on{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
+input#q{width:240px;max-width:100%;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+input#q:focus{outline:2px solid var(--acc);outline-offset:1px}
+main{padding:20px 24px 48px;max-width:1280px;margin:0 auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:22px;overflow:hidden}
+section h2{margin:0;padding:13px 16px;font-size:15px;font-weight:650;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:baseline}
+section h2 span{font-weight:400;color:var(--mut);font-size:12px}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%}
+th{background:var(--hd);text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:600}
+td,th{padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}tbody tr:hover td{background:var(--hd)}
+td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cp{font-family:Consolas,""SFMono-Regular"",monospace;font-size:12.5px;cursor:copy;white-space:nowrap;border-bottom:1px dashed var(--mut)}.cp:hover{color:var(--acc)}
+.b{display:inline-block;white-space:nowrap;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+.b.due{background:var(--accbg);color:var(--acc)}.b.no{background:var(--badbg);color:var(--bad)}.b.paid{background:var(--okbg);color:var(--ok)}.b.g{background:#fff3cd;color:#8a5a00}
+.dn{display:block;white-space:nowrap}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.on{opacity:1}
+.empty{display:none;padding:30px;text-align:center;color:var(--mut)}" + "</style></head><body>");
+            sb.Append("<header><div class='top'><h1>KGDCL test customers<small>Local simulator data. Click a code or mobile number to copy it. /_mock/reset restores everything.</small></h1><nav>");
+            foreach (var (k, l) in tabs) sb.Append($"<a href='?type={k}' class='{(t == k ? "on" : "")}'>{l}</a>");
+            sb.Append("<a href='/_mock/kgdcl'>State (JSON)</a></nav><input id='q' type='search' placeholder='Search code, mobile or name...' autofocus></div></header><main>");
             lock (Gate)
             {
                 if (t is "all" or "nm")
                 {
-                    sb.Append($"<h3>Non-metered NM ({customers.Count})</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Category</th><th>Total due</th><th>Surcharge</th><th>Govt</th><th>Status</th></tr>");
+                    sb.Append($"<section><h2>Non-metered NM <span>{customers.Count} customers</span></h2><div class='w'><table><thead><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Category</th><th class='r'>Total due</th><th class='r'>Surcharge</th><th>Govt</th><th>Status</th></tr></thead><tbody>");
                     foreach (var c in customers)
-                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{E(c.Category)}</td><td align=right>{c.Total:N2}</td><td align=right>{c.Surcharge:N2}</td><td>{c.IsGovt}</td><td>{(c.Paid ? "<span class=p>paid</span>" : c.HasDues ? "due" : "<span class=n>no dues</span>")}</td></tr>");
-                    sb.Append("</table>");
+                        sb.Append($"<tr><td><span class='cp'>{E(c.Code)}</span></td><td><span class='cp'>{E(c.Mobile)}</span></td><td>{E(c.Name)}</td><td>{E(c.Category)}</td><td class='r'>{c.Total:N2}</td><td class='r'>{c.Surcharge:N2}</td><td>{(c.IsGovt == "Yes" ? "<span class='b g'>Govt</span>" : "")}</td><td>{(c.Paid ? "<span class='b paid'>paid</span>" : c.HasDues ? "<span class='b due'>due</span>" : "<span class='b no'>no dues</span>")}</td></tr>");
+                    sb.Append("</tbody></table></div><div class='empty'>No match</div></section>");
                 }
                 if (t is "all" or "mm")
                 {
-                    sb.Append($"<h3>Metered MM ({metered.Count}) - oldest month first</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid months (amount)</th></tr>");
+                    sb.Append($"<section><h2>Metered MM <span>{metered.Count} customers, oldest month first</span></h2><div class='w'><table><thead><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid months (amount)</th></tr></thead><tbody>");
                     foreach (var c in metered)
                     {
                         var un = c.Bills.Where(b => !b.Paid).OrderBy(b => b.Year * 100 + b.Month).Select(b => $"{b.Month}/{b.Year} ({b.Total:N2})").ToList();
-                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class=n>no dues</span>" : E(string.Join(",  ", un)))}</td></tr>");
+                        sb.Append($"<tr><td><span class='cp'>{E(c.Code)}</span></td><td><span class='cp'>{E(c.Mobile)}</span></td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class='b no'>no dues</span>" : string.Join(" ", un.Select(x => "<span class='b due'>" + E(x) + "</span>")))}</td></tr>");
                     }
-                    sb.Append("</table>");
+                    sb.Append("</tbody></table></div><div class='empty'>No match</div></section>");
                 }
                 if (t is "all" or "mp")
                 {
-                    sb.Append($"<h3>Installment MP ({partial.Count}) - oldest first</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid installments (amount + surcharge)</th></tr>");
+                    sb.Append($"<section><h2>Installment MP <span>{partial.Count} customers, oldest first</span></h2><div class='w'><table><thead><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid installments (amount + surcharge)</th></tr></thead><tbody>");
                     foreach (var c in partial)
                     {
                         var un = c.Items.Where(i => !i.Paid).OrderBy(i => i.No).Select(i => $"#{i.No} ({i.Amount:N2}{(i.Surcharge > 0 ? " + " + i.Surcharge.ToString("N2") : "")})").ToList();
-                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class=n>no dues</span>" : E(string.Join(",  ", un)))}</td></tr>");
+                        sb.Append($"<tr><td><span class='cp'>{E(c.Code)}</span></td><td><span class='cp'>{E(c.Mobile)}</span></td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class='b no'>no dues</span>" : string.Join(" ", un.Select(x => "<span class='b due'>" + E(x) + "</span>")))}</td></tr>");
                     }
-                    sb.Append("</table>");
+                    sb.Append("</tbody></table></div><div class='empty'>No match</div></section>");
                 }
                 if (t is "all" or "dn")
                 {
-                    sb.Append($"<h3>Demand notes DN ({demandCustomers.Count})</h3><table><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid demand notes (code - amount - details)</th></tr>");
+                    sb.Append($"<section><h2>Demand notes DN <span>{demandCustomers.Count} customers</span></h2><div class='w'><table><thead><tr><th>Code</th><th>Mobile</th><th>Name</th><th>Unpaid demand notes (code - amount - details)</th></tr></thead><tbody>");
                     foreach (var c in demandCustomers)
                     {
                         var un = c.Notes.Where(n => !n.Paid).Select(n => $"{n.Code} - {n.Amount:N2} - {n.Details}").ToList();
-                        sb.Append($"<tr><td>{E(c.Code)}</td><td>{E(c.Mobile)}</td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class=n>no dues</span>" : string.Join("<br>", un.Select(E)))}</td></tr>");
+                        sb.Append($"<tr><td><span class='cp'>{E(c.Code)}</span></td><td><span class='cp'>{E(c.Mobile)}</span></td><td>{E(c.Name)}</td><td>{(un.Count == 0 ? "<span class='b no'>no dues</span>" : string.Join("", un.Select(x => "<span class='dn'>" + E(x) + "</span>")))}</td></tr>");
                     }
-                    sb.Append("</table>");
+                    sb.Append("</tbody></table></div><div class='empty'>No match</div></section>");
                 }
             }
-            sb.Append("</body></html>");
+            sb.Append("</main><div id='toast'></div><script>var q=document.getElementById('q'),tt=document.getElementById('toast');q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();document.querySelectorAll('section').forEach(function(sec){var n=0;sec.querySelectorAll('tbody tr').forEach(function(r){var m=!v||r.textContent.toLowerCase().indexOf(v)>=0;r.style.display=m?'':'none';if(m)n++;});sec.querySelector('.empty').style.display=n?'none':'block';});});document.addEventListener('click',function(e){var c=e.target.closest('.cp');if(!c)return;var t=c.textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(function(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(x){}a.remove();});tt.textContent='Copied '+t;tt.className='on';setTimeout(function(){tt.className='';},1200);});</script></body></html>");
             return Results.Content(sb.ToString(), "text/html; charset=utf-8");
         });
 

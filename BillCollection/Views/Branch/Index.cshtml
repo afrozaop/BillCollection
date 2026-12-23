@@ -76,6 +76,10 @@
                             {
                                 <a asp-controller="KGDCL" asp-action="Index" class="btn btn-sm btn-primary">Open KGDCL</a>
                             }
+                            else if (p.Kind == "BGDCL")
+                            {
+                                <a asp-controller="BGDCL" asp-action="Index" class="btn btn-sm btn-primary">Open BGDCL</a>
+                            }
                             else
                             {
                                 <button type="button" class="btn btn-sm btn-secondary" disabled>View Bills</button>
@@ -95,7 +99,7 @@
                                             <div class="text-muted small">Today</div>
                                             <div class="fw-bold">Tk @p.TodayAmount.ToString("N2")</div>
                                             <div class="small">@p.TodayCount bill(s)</div>
-                                            @if (p.Kind != "KGDCL")
+                                            @if (p.Kind != "KGDCL" && p.Kind != "BGDCL")
                                             {
                                                 <div class="small text-muted">VAT @p.TodayVat.ToString("N2")</div>
                                             }
@@ -116,6 +120,12 @@
                                             {
                                                 <div class="small">
                                                     <a asp-controller="KGDCL" asp-action="CollectionList" asp-route-pending="true">@p.PendingCount pending</a>
+                                                </div>
+                                            }
+                                            else if (p.Kind == "BGDCL")
+                                            {
+                                                <div class="small">
+                                                    <a asp-controller="BGDCL" asp-action="CollectionList" asp-route-pending="true">@p.PendingCount pending</a>
                                                 </div>
                                             }
                                             else

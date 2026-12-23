@@ -78,7 +78,9 @@ namespace BillCollection.Services
                         ? await BuildBrebSummaryAsync(branchId, today)
                         : kind == "KGDCL"
                             ? await BuildKgdclSummaryAsync(branchId, today)
-                            : new ProviderSummaryViewModel();
+                            : kind == "BGDCL"
+                                ? await BuildBgdclSummaryAsync(branchId, today)
+                                : new ProviderSummaryViewModel();
 
                 summary.Kind = kind;
                 summary.ProviderCode = code;
@@ -239,8 +241,77 @@ namespace BillCollection.Services
         }
 
 
+        private async Task<ProviderSummaryViewModel>
+            BuildBgdclSummaryAsync(
+                int branchId,
+                DateTime today)
+        {
+            var monthStart = new DateTime(today.Year, today.Month, 1);
+            var weekStart = today.AddDays(-6);
+            var since = monthStart < weekStart ? monthStart : weekStart;
+            var tomorrow = today.AddDays(1);
+
+            var rows = await _context.BGDCLTransactions
+                .AsNoTracking()
+                .Where(x =>
+                    x.BranchId == branchId &&
+                    x.TxnStatus == "Success" &&
+                    x.BillCreatedOn >= since)
+                .Select(x => new
+                {
+                    x.BillCreatedOn,
+                    x.TotalCollection
+                })
+                .ToListAsync();
+
+            var todayRows = rows.Where(x => x.BillCreatedOn >= today && x.BillCreatedOn < tomorrow).ToList();
+            var monthRows = rows.Where(x => x.BillCreatedOn >= monthStart).ToList();
+
+            var pending = await _context.BGDCLTransactions
+                .AsNoTracking()
+                .CountAsync(x => x.BranchId == branchId && x.TxnStatus == "Pending");
+
+            var failedToday = await _context.BGDCLTransactions
+                .AsNoTracking()
+                .CountAsync(x =>
+                    x.BranchId == branchId &&
+                    x.TxnStatus == "Failed" &&
+                    x.BillCreatedOn >= today &&
+                    x.BillCreatedOn < tomorrow);
+
+            var summary = new ProviderSummaryViewModel
+            {
+                HasSummary = true,
+                TodayCount = todayRows.Count,
+                TodayAmount = todayRows.Sum(x => x.TotalCollection),
+                MonthCount = monthRows.Count,
+                MonthAmount = monthRows.Sum(x => x.TotalCollection),
+                LastCollectionOn = rows.Count == 0 ? null : rows.Max(x => x.BillCreatedOn),
+                PendingCount = pending,
+                DisputeCount = 0,
+                FailedTodayCount = failedToday
+            };
+
+            for (var i = 0; i < 7; i++)
+            {
+                var day = today.AddDays(-i);
+                var next = day.AddDays(1);
+                var dayRows = rows.Where(x => x.BillCreatedOn >= day && x.BillCreatedOn < next).ToList();
+
+                summary.Last7Days.Add(new ProviderDaySummary
+                {
+                    Date = day,
+                    Count = dayRows.Count,
+                    Amount = dayRows.Sum(x => x.TotalCollection)
+                });
+            }
+
+            return summary;
+        }
+
+
         /// <summary>
-        /// What the application can do for a provider. Karnaphuli Gas is KGDCL: the provider row of the
+        /// What the application can do for a provider. Karnaphuli Gas is KGDCL, Bakhrabad Gas is BGDCL: the provider row of the
         /// database may be called KGDCL or KARNAPHULI (or have either in its name).
         /// </summary>
         public static string KindOf(string? code, string? name)
@@ -252,6 +323,9 @@ namespace BillCollection.Services
 
             if (c == "KGDCL" || c == "KARNAPHULI" || n.Contains("KGDCL") || n.Contains("KARNAPHULI"))
                 return "KGDCL";
+
+            if (c == "BGDCL" || c == "BAKHRABAD" || n.Contains("BGDCL") || n.Contains("BAKHRABAD"))
+                return "BGDCL";
 
             return string.Empty;
         }
